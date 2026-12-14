@@ -252,7 +252,7 @@ jobs:
           ls -l out/vmlinux out/arch/arm64/boot/Image out/arch/arm64/boot/Image.gz AnyKernel/ 2>&1 || true
 
           if [ "$FLOW_FLAVOR" = "BakaSU" ]; then
-            for sym in CONFIG_KSU CONFIG_KSU_SUSFS \
+            for sym in CONFIG_KSU CONFIG_KSU_SUSFS CONFIG_NOMOUNT \
                        CONFIG_KSU_SUSFS_SUS_PATH CONFIG_KSU_SUSFS_SUS_MOUNT \
                        CONFIG_KSU_SUSFS_SUS_KSTAT CONFIG_KSU_SUSFS_SPOOF_UNAME \
                        CONFIG_KSU_SUSFS_ENABLE_LOG \
@@ -269,9 +269,9 @@ jobs:
               fi
             done
 
-            for sym in CONFIG_KSU_MANUAL_HOOK CONFIG_KSU_TRACEPOINT_HOOK CONFIG_NOMOUNT; do
+            for sym in CONFIG_KSU_MANUAL_HOOK CONFIG_KSU_TRACEPOINT_HOOK; do
               if grep -qx "$sym=y" out/.config; then
-                echo "::error::$sym must stay off (dead/unused VFS path; CONFIG_KSU_SUSFS is active)"
+                echo "::error::$sym must stay off (CONFIG_KSU_SUSFS is active)"
                 fail=1
               else
                 echo "  ok   $sym off"
@@ -555,12 +555,18 @@ jobs:
               echo "::error::fs/susfs.o was never compiled"
               fail=1
             fi
+            if [ -f out/fs/nomount/nomount.o ] || grep -qE "CC[[:space:]]+fs/nomount/nomount\.o" "$RUNNER_TEMP/build.log"; then
+              echo "  ok   fs/nomount/nomount.o compiled"
+            else
+              echo "::error::fs/nomount/nomount.o was never compiled"
+              fail=1
+            fi
           else
-            if [ -f out/fs/susfs.o ]; then
-              echo "::error::out/fs/susfs.o must not exist in Vanilla build"
+            if [ -f out/fs/susfs.o ] || [ -f out/fs/nomount/nomount.o ]; then
+              echo "::error::out/fs/{susfs,nomount/nomount}.o must not exist in Vanilla build"
               fail=1
             else
-              echo "  ok   Vanilla excluded fs/susfs.o"
+              echo "  ok   Vanilla excluded fs/susfs.o and fs/nomount/nomount.o"
             fi
           fi
 
@@ -584,7 +590,7 @@ jobs:
             fi
             if [ "$FLOW_FLAVOR" = "BakaSU" ]; then
               for str in susfs_init susfs_open_redirect susfs_add_sus_path \
-                         susfs_spoof_uname ksu_handle_execveat; do
+                         susfs_spoof_uname ksu_handle_execveat "NoMount: Loaded successfully"; do
                 if grep -qa -- "$str" "$img"; then
                   echo "  ok   image contains '$str'"
                 else
@@ -593,7 +599,7 @@ jobs:
                 fi
               done
             else
-              for str in susfs_init ksu_handle_execveat; do
+              for str in susfs_init ksu_handle_execveat "NoMount: Loaded successfully"; do
                 if grep -qa -- "$str" "$img"; then
                   echo "::error::Vanilla image must not contain '$str'"
                   fail=1
@@ -833,7 +839,7 @@ jobs:
           print(notes)
           print()
           print("### Choosing a Flavor")
-          print("* **`BakaSU`** — Built-in **BakaSU + SUSFS** (do **NOT** flash over a Magisk-patched `boot.img`; AnyKernel3 aborts safely if Magisk is present).")
+          print("* **`BakaSU`** — Built-in **BakaSU + SUSFS + NoMount** (do **NOT** flash over a Magisk-patched `boot.img`; AnyKernel3 aborts safely if Magisk is present).")
           print("* **`Vanilla`** — Clean **Non-KSU** kernel (safe for **Magisk** users or unrooted ROMs).\n")
           if out_bakasu and apk_path:
               apk_dl = f"https://github.com/{repo}/releases/download/{flow_tag}/{apk_name}"

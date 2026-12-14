@@ -871,9 +871,9 @@ CONFIG_KSU_SUSFS_OPEN_REDIRECT=y
 CONFIG_KSU_SUSFS_SUS_MAP=y
 CONFIG_KSU_SUSFS_PRIORITY_UID_FILTER=y
 
-# NoMount VFS path redirection subsystem (disabled: 0 VFS hooks wired in kernel).
-# Legacy kernel (< 5.10), built-in path removed from defconfig in Flow 2.0 Aphelion.
-# CONFIG_NOMOUNT is not set
+# NoMount VFS path redirection subsystem (maxsteeel/nomount).
+# Legacy kernel (< 5.10), built in; userspace `nm` talks via add_key("nomount") (CONFIG_KEYS=y).
+CONFIG_NOMOUNT=y
 CONFIG_KEYS=y
 CONFIG_UCLAMP_TASK=y
 CONFIG_UCLAMP_TASK_GROUP=y

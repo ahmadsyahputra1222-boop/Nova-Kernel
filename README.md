@@ -19,7 +19,7 @@ Precision-tuned Linux `4.14.357` kernel (`5.15.207` UTS) for Xiaomi Snapdragon 7
 | **Devices** | `curtana`, `curtana_in_rf`, `joyeuse`, `excalibur`, `gram` (`miatoll`) |
 | **Android Versions** | Android 11 – Android 17 (AOSP Linux 4.14 OSS Vendor; not for MIUI/HyperOS) |
 | **Kernel Base** | Linux `4.14.357` (`5.15.207-Flow-2.0-Aphelion` UTS) |
-| **Root & Flavors** | **`BakaSU`** (`KernelSU` + `SUSFS`) or **`Vanilla`** (Non-KSU / Magisk OK) |
+| **Root & Flavors** | **`BakaSU`** (`KernelSU` + `SUSFS` + `NoMount`) or **`Vanilla`** (Non-KSU / Magisk OK) |
 
 * **BakaSU Manager APK:** [`BakaSU_v4.2.0-rc3_35252-arm64-v8a-release.apk`](https://github.com/bagaasadit/Flow-Kernel/releases/download/v2.0/BakaSU_v4.2.0-rc3_35252-arm64-v8a-release.apk)
 * **Companion Module (Optional):** [Flow Engine (`v2.5.5`)](https://github.com/bagaasadit/Flow-Engine) — [`Flow-Engine-v2.5.5.zip`](https://github.com/bagaasadit/Flow-Engine/releases/download/v2.5.5/Flow-Engine-v2.5.5.zip)

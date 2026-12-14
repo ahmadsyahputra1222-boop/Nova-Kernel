@@ -12,7 +12,7 @@ All notable releases of **Flow Kernel** (`miatoll` / SM7125) are documented in t
 ### Architecture, Security & Stack Integrity
 - **ARMv8.2 LSE Atomics (`arch/arm64`, `miatoll_defconfig`):** Enabled `CONFIG_ARM64_LSE_ATOMICS=y` with ThinLTO-safe `DISABLE_LTO` on `atomic_ll_sc.o`.
 - **Virtually Mapped Kernel Stacks & Hardening:** Enabled guard-paged `CONFIG_VMAP_STACK=y` (`HAVE_ARCH_VMAP_STACK=y`) to eliminate contiguous `order-2` unmovable fork allocations, while keeping full security and audit hardening enabled (`AUDITSYSCALL=y`, `SLAB_FREELIST_HARDENED=y`, `SLAB_FREELIST_RANDOM=y`, `HARDENED_USERCOPY=y`, `HARDEN_BRANCH_PREDICTOR=y`, `BUG_ON_DATA_CORRUPTION=y`, `DEBUG_KERNEL=y`).
-- **Dead-Code Removal:** Disabled unused `CONFIG_NOMOUNT` in `miatoll_defconfig` (0 VFS hooks wired while `CONFIG_KSU_SUSFS` is active).
+- **NoMount VFS Metamodule Support (`BakaSU` Flavor):** Retains built-in `CONFIG_NOMOUNT=y` (`fs/nomount/`, runtime `add_key("nomount")` dynamic VFS path redirection) alongside `CONFIG_KEYS=y` for zero-mount-entry metamodules such as `NoMount v2.3.0` (excluded in `Vanilla` via `flow_vanilla.config`).
 
 ### Scheduler (`WALT` + `schedutil` + Uclamp)
 - **Calibrated Silver Down-Rate (`kernel/sched/cpufreq_schedutil.c`):** Tuned Silver (`policy0`) `down_rate_limit_us` from `20000` µs to **`8000` µs** while keeping Gold (`30000` µs), WALT migration margins (`55% / 45%`), and `sched_util_clamp_min_rt_default = 384` intact — accelerating post-burst decay (`5.2s → 1.1s`) and cutting screen-on idle power without adding UI jitter.
