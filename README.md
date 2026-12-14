@@ -74,9 +74,15 @@ Download: [`Flow-Engine-v2.5.5.zip`](https://github.com/bagaasadit/Flow-Engine/r
 
 ---
 
-## Verification Methodology
+## Forensic Data-Driven Engineering & Testing
 
-Every subsystem change in **Flow 2.0 Aphelion** is validated using controlled same-boot A/B and balanced ABBA testing paired with continuous real-world device telemetry (`FlowMonitor` / `FlowBench`). Tweaks that cannot demonstrate measurable improvements or introduce thermal/reclaim regressions are rejected or reverted.
+**Flow 2.0 Aphelion** is built strictly from **forensic telemetry data** — never from guesswork, subjective impressions, or placebo tweaks. Every subsystem change is isolated and validated through controlled same-boot A/B and balanced ABBA testing paired with continuous hardware-level profiling (`FlowMonitor` / `FlowBench`):
+
+* **UI, Scheduler & Frequency Forensics:** Per-app frame-pacing and jank latency (`>34 ms` / `>50 ms`), `SurfaceFlinger` / `SystemUI` / Launcher smoothness, and per-cluster `cpufreq` residency.
+* **Memory, Storage & Multitasking Forensics:** `/proc/vmstat` reclaim/compaction counters, `zRAM` pressure, `lmkd` kill reasons, hot-resume app retention, and UFS `PSI_IO` latency.
+* **Thermal, Power & Deep Sleep Forensics:** Fanless sustained CPU throttling traces, `quiet-therm-step` trip/cooling-device state logs, battery/PCB thermals, `s2idle` Deep Sleep residency, wakeup/IRQ storm audits, and multi-cycle full drain + `dmesg` error checks.
+
+Any tweak that fails to show a measurable benefit in raw forensic data — or introduces thermal, reclaim, or stability regressions — is rejected or reverted.
 
 ---
 
@@ -91,9 +97,10 @@ Every subsystem change in **Flow 2.0 Aphelion** is validated using controlled sa
 
 ---
 
-## Disclaimer
+## Disclaimer (DWYOR — Do With Your Own Risk)
 
-Custom kernels modify low-level hardware scheduling, power, and memory behavior. Keep verified `boot` and `dtbo` backups ready in Recovery and flash at your own risk.
+> **DWYOR — Do With Your Own Risk.**  
+> Custom kernels modify low-level hardware scheduling, thermal, power, and memory behavior. Although **Flow 2.0 Aphelion** is validated through extensive forensic telemetry and multi-cycle testing on `Redmi Note 9 Pro (joyeuse, 6 GB / 64 GB)` running `Project Infinity-X 4.1 Vanilla (Android 17)`, device silicon variance and ROM differences always exist. Always verify compatibility with your ROM/setup and keep verified Recovery backups of your `boot`, `dtbo`, and important data before flashing. The maintainer assumes no liability for bootloops, data loss, hardware damage, or Play Integrity / banking changes.
 
 ---
 
