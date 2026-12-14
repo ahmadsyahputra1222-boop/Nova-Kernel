@@ -14,8 +14,8 @@ All notable releases of **Flow Kernel** (`miatoll` / SM7125) are documented in t
 - **Virtually Mapped Kernel Stacks & Hardening:** Enabled guard-paged `CONFIG_VMAP_STACK=y` (`HAVE_ARCH_VMAP_STACK=y`) to eliminate contiguous `order-2` unmovable fork allocations, while keeping full security and audit hardening enabled (`AUDITSYSCALL=y`, `SLAB_FREELIST_HARDENED=y`, `SLAB_FREELIST_RANDOM=y`, `HARDENED_USERCOPY=y`, `HARDEN_BRANCH_PREDICTOR=y`, `BUG_ON_DATA_CORRUPTION=y`, `DEBUG_KERNEL=y`).
 - **NoMount VFS Metamodule Support (`BakaSU` Flavor):** Retains built-in `CONFIG_NOMOUNT=y` (`fs/nomount/`, runtime `add_key("nomount")` dynamic VFS path redirection) alongside `CONFIG_KEYS=y` for zero-mount-entry metamodules such as `NoMount v2.3.0` (excluded in `Vanilla` via `flow_vanilla.config`).
 
-### Scheduler (`WALT` + `schedutil` + Uclamp)
-- **Calibrated Silver Down-Rate (`kernel/sched/cpufreq_schedutil.c`):** Tuned Silver (`policy0`) `down_rate_limit_us` from `20000` µs to **`8000` µs** while keeping Gold (`30000` µs), WALT migration margins (`55% / 45%`), and `sched_util_clamp_min_rt_default = 384` intact — accelerating post-burst decay (`5.2s → 1.1s`) and cutting screen-on idle power without adding UI jitter.
+### Scheduler (`EAS PELT` + `schedutil` + Uclamp)
+- **Calibrated Silver Down-Rate (`kernel/sched/cpufreq_schedutil.c`):** Tuned Silver (`policy0`) `down_rate_limit_us` from `20000` µs to **`8000` µs** while keeping Gold (`30000` µs), EAS PELT migration margins (`55% / 45%`), and `sched_util_clamp_min_rt_default = 384` intact — accelerating post-burst decay (`5.2s → 1.1s`) and cutting screen-on idle power without adding UI jitter.
 - **Task-Group Uclamp Child Fix (`kernel/sched/core.c`):** Fixed `alloc_uclamp_sched_group()` so new child cgroups initialize effective `UCLAMP_MIN` to `min(uclamp_req, parent->uclamp)` instead of inheriting `1024`.
 - **BORE `5.1.0` Runtime Toggle (`kernel/sched/fair.c`):** Defaults `sched_bore = 0` (`autogroup = 0`) with `PF_KSWAPD` exemption (`sched_bore_exempt_kswapd = 1`), `unlikely(sched_bore)` branch hints across `core.c`/`fair.c`, and live runtime sysctl toggles.
 

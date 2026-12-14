@@ -22,7 +22,7 @@ Precision-tuned Linux `4.14.357` kernel (`5.15.207` UTS) for Xiaomi Snapdragon 7
 | **Root & Flavors** | **`BakaSU`** (`KernelSU` + `SUSFS` + `NoMount`) or **`Vanilla`** (Non-KSU / Magisk OK) |
 
 * **BakaSU Manager APK:** [`BakaSU_v4.2.0-rc3_35252-arm64-v8a-release.apk`](https://github.com/bagaasadit/Flow-Kernel/releases/download/v2.0/BakaSU_v4.2.0-rc3_35252-arm64-v8a-release.apk)
-* **Companion Module (Optional):** [Flow Engine (`v2.5.6`)](https://github.com/bagaasadit/Flow-Engine) — [`Flow-Engine-v2.5.6.zip`](https://github.com/bagaasadit/Flow-Engine/releases/download/v2.5.6/Flow-Engine-v2.5.6.zip)
+* **Companion Module (Optional):** [Flow Engine (`v2.5.7`)](https://github.com/bagaasadit/Flow-Engine) — [`Flow-Engine-v2.5.7.zip`](https://github.com/bagaasadit/Flow-Engine/releases/download/v2.5.7/Flow-Engine-v2.5.7.zip)
 
 ---
 
@@ -31,8 +31,8 @@ Precision-tuned Linux `4.14.357` kernel (`5.15.207` UTS) for Xiaomi Snapdragon 7
 1. **ARMv8.2 LSE Atomics & Hardened Runtime Integrity**
    * `CONFIG_ARM64_LSE_ATOMICS=y` with ThinLTO-safe `DISABLE_LTO` on `atomic_ll_sc.o` and guard-paged `CONFIG_VMAP_STACK=y` eliminating contiguous `order-2` unmovable kernel stack fragmentation on thread forks.
    * Retains full upstream security and audit hardening (`AUDITSYSCALL=y`, `HARDEN_BRANCH_PREDICTOR=y`, `SLAB_FREELIST_HARDENED=y`, `SLAB_FREELIST_RANDOM=y`, `HARDENED_USERCOPY=y`, `BUG_ON_DATA_CORRUPTION=y`, `DEBUG_KERNEL=y`) alongside `AUDIT=y`, `FTRACE=y`, and `BPF_EVENTS=y`.
-2. **A/B-Validated WALT Scheduler Defaults & Uclamp Fix**
-   * Defaults to `sched_bore = 0` (`BORE 5.1.0` with `PF_KSWAPD` exemption stays compiled in with `unlikely(sched_bore)` branch hints and runtime toggle via `/proc/sys/kernel/sched_bore`), `sched_autogroup_enabled = 0`, WALT up/down-migration thresholds of **`55% / 45%`** (`sched_util_clamp_min_rt_default = 384`), and Silver (`policy0`) `schedutil/down_rate_limit_us = 8000` µs (`Gold = 30000` µs).
+2. **A/B-Validated EAS PELT Scheduler Defaults & Uclamp Fix**
+   * Defaults to `sched_bore = 0` (`BORE 5.1.0` with `PF_KSWAPD` exemption stays compiled in with `unlikely(sched_bore)` branch hints and runtime toggle via `/proc/sys/kernel/sched_bore`), `sched_autogroup_enabled = 0`, EAS PELT (8 ms halflife) up/down-migration thresholds of **`55% / 45%`** (`sched_util_clamp_min_rt_default = 384`), and Silver (`policy0`) `schedutil/down_rate_limit_us = 8000` µs (`Gold = 30000` µs).
    * Fixed `alloc_uclamp_sched_group()` so newly created child cgroups initialize effective `UCLAMP_MIN` from `min(uclamp_req, parent)` instead of inheriting `1024`.
 3. **Harmony Memory & Multitasking Architecture**
    * Pure-kernel `5 GiB` LZ4 `zram0` floor on `>= 5 GiB` RAM devices (`4 GiB` devices left untouched) with bounded `zs_shrinker_scan()` (`__zs_compact_pool`), `CONFIG_ZRAM_WRITEBACK=y`, and `CONFIG_CRYPTO_ZSTD=y`.
@@ -70,7 +70,7 @@ Precision-tuned Linux `4.14.357` kernel (`5.15.207` UTS) for Xiaomi Snapdragon 7
 * **System Guard (`OFF` by default):** 1-Tap System Adblock (`hosts`), Per-App Firewall (`iptables`, zero VPN slot), and App Control (boot auto-start blocker, `AppOps`, safe Debloater).
 * **Device Tuning & OTA Updates:** Optional KCAL color presets, AOSP Scroll/Touch RRO overlays, Game Booster, Hibernator, and built-in root-manager OTA updates.
 
-Download: [`Flow-Engine-v2.5.6.zip`](https://github.com/bagaasadit/Flow-Engine/releases/download/v2.5.6/Flow-Engine-v2.5.6.zip)
+Download: [`Flow-Engine-v2.5.7.zip`](https://github.com/bagaasadit/Flow-Engine/releases/download/v2.5.7/Flow-Engine-v2.5.7.zip)
 
 ---
 
@@ -89,7 +89,7 @@ Any tweak that fails to show a measurable benefit in raw forensic data — or in
 ## Installation & Module Compatibility
 
 1. Reboot to Recovery (OrangeFox / TWRP).
-2. *(Recommended)* Create manual backups of `boot` and `dtbo` — AnyKernel3 also attempts automatic pre-flash backups to `/sdcard/backup_boot_pre_flow.img` and `/sdcard/backup_dtbo_pre_flow.img` when `/data` is mounted.
+2. *(Recommended)* Create manual backups of `boot` and `dtbo` — AnyKernel3 also attempts an automatic pre-flash backup of `boot` to `/sdcard/backup_boot_pre_flow.img` when `/data` is mounted (ROM `dtbo` is preserved untouched).
 3. Flash `Flow-2.0-Aphelion-miatoll-BakaSU.zip` (or `-Vanilla.zip` for Magisk / unrooted ROMs; ROM `dtbo` is preserved untouched) and reboot.
 
 > **Module Compatibility Notice:**
