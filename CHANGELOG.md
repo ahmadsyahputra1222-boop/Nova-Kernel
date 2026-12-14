@@ -7,7 +7,7 @@ All notable releases of **Flow Kernel** (`miatoll` / SM7125) are documented in t
 ## [v2.0] - 2026-12-14 — Flow 2.0 Aphelion
 
 ### Summary & Multi-Cycle Validation (Pure Kernel)
-- **Unified Flagship Release (`5.15.207-Flow-2.0-Aphelion`):** Promotes the fully validated AOSP 11–17 Linux `4.14.357` runtime back onto **`bagaasadit/Flow-Kernel`** (continuing directly from `v1.2.4`) with `0` regressions across two full battery drain cycles (`9h 24m` & `9h 40m` Screen-On Time, `91%` & `90%` Deep Sleep, `0` kernel/dmesg errors, banking integrity verified) and a fanless `30`-minute CPU Throttling Test holding `100%` sustained performance (`Max 197.040 / Avg 188.764 / Min 173.789 GIPS`).
+- **Unified Flagship Release (`5.15.207-Flow-2.0-Aphelion`):** Promotes the fully validated AOSP 11–17 Linux `4.14.357` runtime back onto **`bagaasadit/Flow-Kernel`** (continuing directly from `v1.2.4`) with `0` regressions across two full battery drain cycles (`9h 24m` & `9h 40m` Screen-On Time, `91%` & `90%` Deep Sleep, `0` kernel/dmesg errors) and a fanless `30`-minute CPU Throttling Test holding `100%` sustained performance (`Max 197.040 / Avg 188.764 / Min 173.789 GIPS`).
 
 ### Architecture, Security & Stack Integrity
 - **ARMv8.2 LSE Atomics (`arch/arm64`, `miatoll_defconfig`):** Enabled `CONFIG_ARM64_LSE_ATOMICS=y` with ThinLTO-safe `DISABLE_LTO` on `atomic_ll_sc.o`.
