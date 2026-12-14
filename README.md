@@ -22,7 +22,7 @@ Precision-tuned Linux `4.14.357` kernel (`5.15.207` UTS) for Xiaomi Snapdragon 7
 | **Root & Flavors** | **`BakaSU`** (`KernelSU` + `SUSFS` + `NoMount`) or **`Vanilla`** (Non-KSU / Magisk OK) |
 
 * **BakaSU Manager APK:** [`BakaSU_v4.2.0-rc3_35252-arm64-v8a-release.apk`](https://github.com/bagaasadit/Flow-Kernel/releases/download/v2.0/BakaSU_v4.2.0-rc3_35252-arm64-v8a-release.apk)
-* **Companion Module (Optional):** [Flow Engine (`v2.5.5`)](https://github.com/bagaasadit/Flow-Engine) — [`Flow-Engine-v2.5.5.zip`](https://github.com/bagaasadit/Flow-Engine/releases/download/v2.5.5/Flow-Engine-v2.5.5.zip)
+* **Companion Module (Optional):** [Flow Engine (`v2.5.6`)](https://github.com/bagaasadit/Flow-Engine) — [`Flow-Engine-v2.5.6.zip`](https://github.com/bagaasadit/Flow-Engine/releases/download/v2.5.6/Flow-Engine-v2.5.6.zip)
 
 ---
 
@@ -64,13 +64,13 @@ Precision-tuned Linux `4.14.357` kernel (`5.15.207` UTS) for Xiaomi Snapdragon 7
 
 **[Flow Engine](https://github.com/bagaasadit/Flow-Engine)** (`Magisk` / `KernelSU` / `BakaSU` / `APatch`) is officially synced with **Flow 2.0 Aphelion**: when installed on Flow Kernel, it automatically leaves the kernel's validated scheduler, zRAM, MGLRU, GPU, and thermal defaults untouched (`flow_default` profile) while adding:
 
-* **Zero-Root Companion App & 5 Quick Settings Tiles** (loopback IPC only; zero storage permissions; Root Manager WebUI also supported).
+* **Zero-Root Companion App & 6 Quick Settings Tiles** (loopback IPC only; zero storage permissions; Root Manager WebUI also supported).
 * **Power & 1 Hz Live Telemetry:** Automatic Charging / Discharging chart switch on USB plug/unplug, Adaptive Hardware Bypass Charging, Charge Limit, Thermal Cooldown, Battery Saver, and Scheduled Auto-Sleep.
 * **Storage Explorer & Smart Cleaner:** Multi-volume browsing (Internal + SD Card), Recycle Bin toggle, proportional size analyzer, per-app storage management, and 5-engine Smart Cleaner.
 * **System Guard (`OFF` by default):** 1-Tap System Adblock (`hosts`), Per-App Firewall (`iptables`, zero VPN slot), and App Control (boot auto-start blocker, `AppOps`, safe Debloater).
 * **Device Tuning & OTA Updates:** Optional KCAL color presets, AOSP Scroll/Touch RRO overlays, Game Booster, Hibernator, and built-in root-manager OTA updates.
 
-Download: [`Flow-Engine-v2.5.5.zip`](https://github.com/bagaasadit/Flow-Engine/releases/download/v2.5.5/Flow-Engine-v2.5.5.zip)
+Download: [`Flow-Engine-v2.5.6.zip`](https://github.com/bagaasadit/Flow-Engine/releases/download/v2.5.6/Flow-Engine-v2.5.6.zip)
 
 ---
 
