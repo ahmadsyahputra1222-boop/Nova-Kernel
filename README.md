@@ -94,3 +94,14 @@ Every subsystem change in **Flow 2.0 Aphelion** is validated using controlled sa
 ## Disclaimer
 
 Custom kernels modify low-level hardware scheduling, power, and memory behavior. Keep verified `boot` and `dtbo` backups ready in Recovery and flash at your own risk.
+
+---
+
+## Credits & License
+
+* **Upstream Kernel Lineage:** **Sixfaced** ([`NothingNormal`](https://github.com/NothingNormal) / `rkmandilwar-rgb`) & **BlackHole** (`kim_chi_96` / `arshad-jamil33`) — full git commit history preserved
+* **Kernel & Platform Base:** Linux Kernel contributors & Qualcomm CAF / LineageOS `msm-4.14` (`atoll` / `miatoll`)
+* **Root & Hiding:** [Baka-SU / BakaSU](https://github.com/Baka-SU/BakaSU) & SUSFS contributors
+* **Toolchain, Packaging & Subsystems:** Neutron Toolchains, `osm0sis` (`AnyKernel3`), Masahito Suzuki (`firelzrd` — BORE Scheduler), and upstream MGLRU / BBRv3 / `BLK_WBT` authors
+* **AI Engineering Partner:** **Google Gemini** (Antigravity) — telemetry analysis, A/B validation, kernel/subsystem debugging, and documentation
+* **License:** GNU General Public License v2.0 (**GPLv2**) — see [COPYING](COPYING).
