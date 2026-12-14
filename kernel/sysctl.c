@@ -122,6 +122,7 @@ static int sixty = 60;
 
 #ifdef CONFIG_SCHED_BORE
 extern uint sched_bore;
+extern uint sched_bore_exempt_kswapd;
 extern uint sched_burst_smoothness_long;
 extern uint sched_burst_smoothness_short;
 extern uint sched_burst_fork_atavistic;
@@ -1476,7 +1477,16 @@ static struct ctl_table kern_table[] = {
 		.maxlen		= sizeof(int),
 		.mode		= 0644,
 		.proc_handler = proc_douintvec_minmax,
-		.extra1		= &one,
+		.extra1		= &zero,
+		.extra2		= &one,
+	},
+	{
+		.procname	= "sched_bore_exempt_kswapd",
+		.data		= &sched_bore_exempt_kswapd,
+		.maxlen		= sizeof(int),
+		.mode		= 0644,
+		.proc_handler = proc_douintvec_minmax,
+		.extra1		= &zero,
 		.extra2		= &one,
 	},
 	{
@@ -1601,7 +1611,7 @@ static struct ctl_table kern_table[] = {
 	{ }
 };
 
-#define MAX_VM_SWAPPINESS 60
+#define MAX_VM_SWAPPINESS 200
 
 static int proc_swappiness_handler(struct ctl_table *table, int write,
 				   void __user *buffer, size_t *lenp,
@@ -1617,8 +1627,8 @@ static int proc_swappiness_handler(struct ctl_table *table, int write,
 		return proc_dointvec_minmax(table, write, buffer, lenp, ppos);
 
 	/*
-	 * Accept vendor post-boot writes (e.g. 100) cleanly without failing,
-	 * while capping effective vm_swappiness at MAX_VM_SWAPPINESS.
+	 * Allow full 0..200 MGLRU swappiness tuning for fast LZ4 zRAM (e.g.
+	 * vendor post-boot 100) while clamping against MAX_VM_SWAPPINESS.
 	 */
 	val = READ_ONCE(vm_swappiness);
 	tmp = *table;

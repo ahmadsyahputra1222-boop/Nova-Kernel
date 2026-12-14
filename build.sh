@@ -11,6 +11,15 @@ TANGGAL=$(date +"%Y%m%d-%H")
 export ARCH=arm64
 export KBUILD_BUILD_HOST=android-build
 export KBUILD_BUILD_USER="bagaasadit"
+FLOW_FLAVOR="${FLOW_FLAVOR:-BakaSU}"
+case "$FLOW_FLAVOR" in
+    BakaSU|Vanilla) ;;
+    *)
+        echo "ERROR: unsupported FLOW_FLAVOR='$FLOW_FLAVOR' (expected BakaSU or Vanilla)" >&2
+        exit 1
+        ;;
+esac
+echo "Building Flow Kernel flavor: $FLOW_FLAVOR"
 
 # ---------------------------------------------------------------------------
 # Host prerequisites. Check them here, before anything is downloaded, so a
@@ -44,12 +53,11 @@ fi
 # An LLVM without Polly accepts -mllvm -polly (it is only an unknown *pass*
 # name, which LLVM tolerates) but rejects the individual -polly-* options, so
 # the probe must use the full list to be meaningful.
-POLLY_FLAGS="-mllvm -polly -mllvm -polly-run-inliner \
+POLLY_FLAGS="-mllvm -polly \
  -mllvm -polly-ast-use-context -mllvm -polly-detect-keep-going \
  -mllvm -polly-invariant-load-hoisting -mllvm -polly-vectorizer=stripmine \
  -mllvm -polly-loopfusion-greedy=1 -mllvm -polly-reschedule=1 \
- -mllvm -polly-postopts=1 -mllvm -polly-num-threads=0 \
- -mllvm -polly-omp-backend=LLVM -mllvm -polly-scheduling=dynamic \
+ -mllvm -polly-postopts=1 -mllvm -polly-scheduling=dynamic \
  -mllvm -polly-scheduling-chunksize=1 -mllvm -polly-run-dce"
 
 polly_probe()
@@ -179,7 +187,11 @@ if [ ! -e drivers/kernelsu/Kbuild ]; then
 fi
 echo "BakaSU: $(git -C KernelSU log -1 --format='%h %s') ($(git -C KernelSU rev-list --count HEAD) commits)"
 
-make O=out ARCH=arm64 vendor/xiaomi/miatoll_defconfig || { echo " Failed to generate .config"; exit 1; }
+if [ "$FLOW_FLAVOR" = "Vanilla" ]; then
+    make O=out ARCH=arm64 vendor/xiaomi/miatoll_defconfig vendor/xiaomi/flow_vanilla.config || { echo " Failed to generate Vanilla .config"; exit 1; }
+else
+    make O=out ARCH=arm64 vendor/xiaomi/miatoll_defconfig || { echo " Failed to generate .config"; exit 1; }
+fi
 make O=out ARCH=arm64 headers_install INSTALL_HDR_PATH="$(pwd)/out/usr" || { echo " Failed to install headers"; exit 1; }
 # keep the caller PATH: only the toolchain dir needs to win, and hardcoding
 # /usr/bin:/bin ahead of $PATH silently hid a caller-supplied tool dir
@@ -217,9 +229,14 @@ fi
 }
 function zupload()
 {
+if [ -f out/arch/arm64/boot/Image.gz ]; then
+kimage=out/arch/arm64/boot/Image.gz
+kdest=Image.gz
+elif [ -f out/arch/arm64/boot/Image ]; then
 kimage=out/arch/arm64/boot/Image
-if [ ! -f "$kimage" ]; then
-echo " Failed To Compile Kernel (missing $kimage)"
+kdest=Image
+else
+echo " Failed To Compile Kernel (missing Image.gz / Image)"
 exit 1
 fi
 if [ ! -f out/arch/arm64/boot/dtbo.img ]; then
@@ -235,16 +252,34 @@ echo " Failed To Compile DTB (missing cust-atoll-ab.dtb / dtb.img)"
 exit 1
 fi
 
-echo -e " Kernel Compile Successful"
-FLOW_VER=$(sed -n 's/^CONFIG_LOCALVERSION="-Flow-\([^"]*\)"/\1/p' arch/arm64/configs/vendor/xiaomi/miatoll_defconfig)
-[ -n "$FLOW_VER" ] || FLOW_VER="v1.2.0"
+echo -e " Kernel Compile Successful ($FLOW_FLAVOR -> $kdest)"
+LOCALVER=$(sed -n 's/^CONFIG_LOCALVERSION=//p' arch/arm64/configs/vendor/xiaomi/miatoll_defconfig | tr -d '"')
+FLOW_ID="${LOCALVER#-Flow-}"
+if [ "$FLOW_ID" = "$LOCALVER" ] || [ -z "$FLOW_ID" ]; then
+echo "ERROR: unexpected CONFIG_LOCALVERSION='$LOCALVER' (expected -Flow-<ver>-<codename>)" >&2
+exit 1
+fi
+FLOW_VER_DISPLAY="${FLOW_ID//-/ }"
+FLOW_TITLE="Flow ${FLOW_VER_DISPLAY}"
 rm -rf AnyKernel
 cp -a AnyKernel3 AnyKernel
-cp "$kimage" AnyKernel/Image
+sed -i -E "s|^([[:space:]]*).*[[:space:]]+•([[:space:]]+miatoll)|     ${FLOW_VER_DISPLAY}  •\2|" AnyKernel/banner
+sed -i -E "s|^kernel\.string=.*|kernel.string=${FLOW_TITLE} (${FLOW_FLAVOR}) by bagaasadit|" AnyKernel/anykernel.sh
+sed -i -E "s|^FLOW_FLAVOR=.*|FLOW_FLAVOR=${FLOW_FLAVOR}|" AnyKernel/anykernel.sh
+sed -i -E "s|(Version[[:space:]]*:[[:space:]]*)[^\"]+(\"?;?)|\1${FLOW_VER_DISPLAY}\2|" AnyKernel/anykernel.sh
+if [ "$FLOW_FLAVOR" = "Vanilla" ]; then
+ROOT_DESC="Vanilla (Non-KSU / Magisk OK)"
+else
+ROOT_DESC="BakaSU + SUSFS"
+fi
+sed -i -E "s|(Root[[:space:]]*:[[:space:]]*)[^\"]+(\"?;?)|\1${ROOT_DESC}\2|" AnyKernel/anykernel.sh
+cp "$kimage" "AnyKernel/${kdest}"
 cp "$dtb_src" AnyKernel/dtb
+if [ "${PACK_DTBO:-0}" = "1" ]; then
 cp out/arch/arm64/boot/dtbo.img AnyKernel/dtbo.img
+fi
 cd AnyKernel
-zip -r9 "Flow-Kernel-${FLOW_VER}-BakaSU-miatoll-${TANGGAL}.zip" *
+zip -r9 "Flow-${FLOW_ID}-${FLOW_FLAVOR}-miatoll-${TANGGAL}.zip" *
 cd ../
 }
 compile

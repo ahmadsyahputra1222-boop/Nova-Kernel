@@ -1,36 +1,25 @@
-# Flow Kernel CI — miatoll (SM7125 / atoll), arm64, 4.14
+# Flow Kernel CI — miatoll (SM7125 / atoll), arm64
 #
-# Built standalone on main (BakaSU + SUSFS v2.4.0):
-#   * Derives version dynamically from CONFIG_LOCALVERSION and publishes each
-#     version on its own dedicated release page (releases/tag/<version>) with
-#     per-version changelog & SHA-256 checksums.
-#   * BakaSU is NOT vendored: drivers/kernelsu is a symlink to
-#     ../KernelSU/kernel, and the driver is cloned here from Baka-SU/BakaSU.
-#   * Upstream credits & full GPLv2 commit history preserved.
-#   * toolchain is Neutron Clang -> cached between runs and verified for
-#     Polly support *before* a multi-hour build starts, because
-#     CONFIG_LLVM_POLLY=y makes kbuild pass ~14 -mllvm -polly* flags
-#   * ccache is restored AND saved even when the build fails, so failed
-#     iterations still make progress
-#   * artifact upload fails loudly if the zip is missing instead of
-#     silently "warning"
+# Runs on manual workflow_dispatch for controlled, reproducible builds.
 name: Flow Kernel CI
 
 on:
-  # manual runs, with the toolchain tag overridable for testing a bump
+  # Manual runs only (neutron_tag / flavor overridable for controlled builds)
   workflow_dispatch:
     inputs:
       neutron_tag:
         description: "Neutron Clang release tag"
         required: false
         default: "06092026"
-  push:
-    branches-ignore:
-      - build-logs
-    # doc-only pushes cannot change the resulting Image.gz
-    paths-ignore:
-      - "**.md"
-      - "Documentation/**"
+      flavor:
+        description: "Build flavor(s)"
+        required: false
+        type: choice
+        default: "all"
+        options:
+          - all
+          - BakaSU
+          - Vanilla
 
 # one build per ref; a new push cancels the previous run
 concurrency:
@@ -54,10 +43,16 @@ env:
 
 jobs:
   build:
-    name: Build Flow Kernel v1.2.4 (miatoll, arm64, BakaSU-SUSFS)
+    name: Build Flow Kernel (miatoll, arm64, ${{ matrix.flavor }})
     runs-on: ubuntu-24.04
     # LTO + Polly on a 4 vCPU runner is slow; 6h is the GitHub maximum
     timeout-minutes: 360
+    strategy:
+      fail-fast: false
+      matrix:
+        flavor: ${{ fromJSON((github.event.inputs.flavor || 'all') == 'all' && '["BakaSU","Vanilla"]' || format('["{0}"]', github.event.inputs.flavor)) }}
+    env:
+      FLOW_FLAVOR: ${{ matrix.flavor }}
 
     steps:
       - name: Checkout
@@ -68,13 +63,27 @@ jobs:
 
       - name: Show build inputs
         run: |
+          set -euo pipefail
           LOCALVER=$(sed -n 's/^CONFIG_LOCALVERSION=//p' arch/arm64/configs/vendor/xiaomi/miatoll_defconfig | tr -d '"')
-          FLOW_VER=${LOCALVER#-Flow-}
-          [ -n "$FLOW_VER" ] || FLOW_VER="unknown"
-          echo "FLOW_VER=${FLOW_VER}" >> "$GITHUB_ENV"
+          FLOW_ID="${LOCALVER#-Flow-}"
+          if [ "$FLOW_ID" = "$LOCALVER" ] || [ -z "$FLOW_ID" ]; then
+            echo "::error::Unexpected CONFIG_LOCALVERSION='${LOCALVER}' (expected -Flow-<ver>-<codename>)"
+            exit 1
+          fi
+          FLOW_VER_DISPLAY="${FLOW_ID//-/ }"
+          FLOW_TITLE="Flow ${FLOW_VER_DISPLAY}"
+          FLOW_VER_NUM="${FLOW_ID%%-*}"
+          case "$FLOW_VER_NUM" in
+            v*) FLOW_TAG="$FLOW_VER_NUM" ;;
+            *)  FLOW_TAG="v${FLOW_VER_NUM}" ;;
+          esac
+          echo "FLOW_ID=${FLOW_ID}" >> "$GITHUB_ENV"
+          echo "FLOW_VER_DISPLAY=${FLOW_VER_DISPLAY}" >> "$GITHUB_ENV"
+          echo "FLOW_TITLE=${FLOW_TITLE}" >> "$GITHUB_ENV"
+          echo "FLOW_TAG=${FLOW_TAG}" >> "$GITHUB_ENV"
           echo "EXPECTED_REL=5.15.207${LOCALVER}" >> "$GITHUB_ENV"
           {
-            echo "## Flow Kernel ${FLOW_VER} build inputs"
+            echo "## ${FLOW_TITLE} (${FLOW_FLAVOR}) build inputs"
             echo
             echo "| item | value |"
             echo "|---|---|"
@@ -83,8 +92,11 @@ jobs:
             echo "| commit | \`${{ github.sha }}\` |"
             echo "| kernel | \`$(awk -F' = ' '/^(VERSION|PATCHLEVEL|SUBLEVEL) = /{printf "%s.", $2}' Makefile | sed 's/\.$//')\` |"
             echo "| defconfig | \`vendor/xiaomi/miatoll_defconfig\` |"
+            echo "| flavor | \`${FLOW_FLAVOR}\` |"
+            echo "| config fragment | \`${{ matrix.flavor == 'Vanilla' && 'vendor/xiaomi/flow_vanilla.config' || 'none' }}\` |"
             echo "| localversion | \`${LOCALVER}\` |"
-            echo "| flow_ver | \`${FLOW_VER}\` |"
+            echo "| flow_id | \`${FLOW_ID}\` |"
+            echo "| flow_tag | \`${FLOW_TAG}\` |"
             echo "| neutron tag | \`${NEUTRON_TAG}\` |"
           } | tee -a "$GITHUB_STEP_SUMMARY"
 
@@ -194,9 +206,10 @@ jobs:
         with:
           path: ~/.ccache
           # Unique snapshots let successful and failed builds refresh cached objects.
-          key: ccache-${{ runner.os }}-${{ env.NEUTRON_TAG }}-${{ hashFiles('arch/arm64/configs/vendor/xiaomi/miatoll_defconfig', 'build.sh', 'Makefile') }}-${{ github.run_id }}-${{ github.run_attempt }}
+          key: ccache-${{ runner.os }}-${{ env.NEUTRON_TAG }}-${{ matrix.flavor }}-${{ hashFiles('arch/arm64/configs/vendor/xiaomi/miatoll_defconfig', 'arch/arm64/configs/vendor/xiaomi/flow_vanilla.config', 'build.sh', 'Makefile') }}-${{ github.run_id }}-${{ github.run_attempt }}
           restore-keys: |
-            ccache-${{ runner.os }}-${{ env.NEUTRON_TAG }}-${{ hashFiles('arch/arm64/configs/vendor/xiaomi/miatoll_defconfig', 'build.sh', 'Makefile') }}-
+            ccache-${{ runner.os }}-${{ env.NEUTRON_TAG }}-${{ matrix.flavor }}-${{ hashFiles('arch/arm64/configs/vendor/xiaomi/miatoll_defconfig', 'arch/arm64/configs/vendor/xiaomi/flow_vanilla.config', 'build.sh', 'Makefile') }}-
+            ccache-${{ runner.os }}-${{ env.NEUTRON_TAG }}-${{ matrix.flavor }}-
             ccache-${{ runner.os }}-${{ env.NEUTRON_TAG }}-
 
       - name: Set up BakaSU
@@ -207,7 +220,7 @@ jobs:
           # BakaSU computes KSU_VERSION as 30000 + commit count + 700 and its
           # Kbuild errors out when KernelSU/.git is missing.
           git clone --filter=blob:none https://github.com/Baka-SU/BakaSU KernelSU
-          git -C KernelSU checkout -q 548d1dda
+          git -C KernelSU checkout -q 548d1dda060ca198823d8808804d01f5209ef4a9
           echo "BakaSU: $(git -C KernelSU log -1 --format='%h %s') ($(git -C KernelSU rev-list --count HEAD) commits)"
           echo "KSU_COMMIT=$(git -C KernelSU log -1 --format=%h)" >> "$GITHUB_ENV"
           test -e drivers/kernelsu/Kbuild || {
@@ -224,75 +237,77 @@ jobs:
           # and skips the clone above because KernelSU/.git already exists
           ./build.sh 2>&1 | tee "$RUNNER_TEMP/build.log"
 
-      - name: Verify SUSFS is in the built kernel
-        id: susfs-verify
+      - name: Verify built kernel (${{ matrix.flavor }})
+        id: kernel-verify
         if: success()
         run: |
           set -euo pipefail
           exec > >(tee "$RUNNER_TEMP/verify.log") 2>&1
           fail=0
 
-          echo "-- kernel config"
-          grep -E "^CONFIG_(KSU|KSU_SUSFS)" out/.config || echo "  (no KSU symbols at all!)"
+          echo "-- kernel config (${FLOW_FLAVOR})"
+          grep -E "^CONFIG_(KSU|KSU_SUSFS|NOMOUNT|RD_|F2FS_|CRYPTO_ZSTD|ZRAM_WRITEBACK)" out/.config || echo "  (no matches)"
 
           echo "-- build outputs"
-          ls -l out/vmlinux out/arch/arm64/boot/Image out/arch/arm64/boot/Image.gz 2>&1 || true
+          ls -l out/vmlinux out/arch/arm64/boot/Image out/arch/arm64/boot/Image.gz AnyKernel/ 2>&1 || true
 
-          # exactly the nine features the sibling branch ships
-          for sym in CONFIG_KSU CONFIG_KSU_SUSFS \
-                     CONFIG_KSU_SUSFS_SUS_PATH CONFIG_KSU_SUSFS_SUS_MOUNT \
-                     CONFIG_KSU_SUSFS_SUS_KSTAT CONFIG_KSU_SUSFS_SPOOF_UNAME \
-                     CONFIG_KSU_SUSFS_ENABLE_LOG \
-                     CONFIG_KSU_SUSFS_HIDE_KSU_SUSFS_SYMBOLS \
-                     CONFIG_KSU_SUSFS_SPOOF_CMDLINE_OR_BOOTCONFIG \
-                     CONFIG_KSU_SUSFS_OPEN_REDIRECT \
-                     CONFIG_KSU_SUSFS_SUS_MAP \
-                     CONFIG_KSU_SUSFS_PRIORITY_UID_FILTER; do
-            if grep -qx "$sym=y" out/.config; then
-              echo "  ok   $sym=y"
+          if [ "$FLOW_FLAVOR" = "BakaSU" ]; then
+            for sym in CONFIG_KSU CONFIG_KSU_SUSFS \
+                       CONFIG_KSU_SUSFS_SUS_PATH CONFIG_KSU_SUSFS_SUS_MOUNT \
+                       CONFIG_KSU_SUSFS_SUS_KSTAT CONFIG_KSU_SUSFS_SPOOF_UNAME \
+                       CONFIG_KSU_SUSFS_ENABLE_LOG \
+                       CONFIG_KSU_SUSFS_HIDE_KSU_SUSFS_SYMBOLS \
+                       CONFIG_KSU_SUSFS_SPOOF_CMDLINE_OR_BOOTCONFIG \
+                       CONFIG_KSU_SUSFS_OPEN_REDIRECT \
+                       CONFIG_KSU_SUSFS_SUS_MAP \
+                       CONFIG_KSU_SUSFS_PRIORITY_UID_FILTER; do
+              if grep -qx "$sym=y" out/.config; then
+                echo "  ok   $sym=y"
+              else
+                echo "::error::$sym is not enabled in out/.config"
+                fail=1
+              fi
+            done
+
+            for sym in CONFIG_KSU_MANUAL_HOOK CONFIG_KSU_TRACEPOINT_HOOK CONFIG_NOMOUNT; do
+              if grep -qx "$sym=y" out/.config; then
+                echo "::error::$sym must stay off (dead/unused VFS path; CONFIG_KSU_SUSFS is active)"
+                fail=1
+              else
+                echo "  ok   $sym off"
+              fi
+            done
+
+            for sym in CONFIG_KSU_SUSFS_TRY_UMOUNT CONFIG_KSU_SUSFS_SUS_MEMFD; do
+              if grep -qx "$sym=y" out/.config; then
+                echo "::error::$sym must stay off"
+                fail=1
+              else
+                echo "  ok   $sym off"
+              fi
+            done
+
+            if grep -qE "^static const __u32 KERNEL_SU_UAPI_VERSION = 6;" \
+                 KernelSU/uapi/supercall.h 2>/dev/null || \
+               grep -qE "^static const __u32 KERNEL_SU_UAPI_VERSION = 6;" \
+                 KernelSU/kernel/include/uapi/supercall.h 2>/dev/null; then
+              echo "  ok   BakaSU advertises uapi 6"
             else
-              echo "::error::$sym is not enabled in out/.config"
+              echo "::error::BakaSU no longer advertises KERNEL_SU_UAPI_VERSION 6"
               fail=1
             fi
-          done
-
-          # CONFIG_KSU_SUSFS is the inline-hook entry of BakaSU's hooking
-          # method choice, so both other methods must stay off (tracepoint is
-          # GKI2-only and would fail the Kbuild check on 4.14).
-          for sym in CONFIG_KSU_MANUAL_HOOK CONFIG_KSU_TRACEPOINT_HOOK; do
-            if grep -qx "$sym=y" out/.config; then
-              echo "::error::$sym must stay off (CONFIG_KSU_SUSFS is the inline hook)"
-              fail=1
-            else
-              echo "  ok   $sym off"
-            fi
-          done
-
-          # BakaSU's SUSFS menu has neither option; assert they stay absent.
-          for sym in CONFIG_KSU_SUSFS_TRY_UMOUNT CONFIG_KSU_SUSFS_SUS_MEMFD; do
-            if grep -qx "$sym=y" out/.config; then
-              echo "::error::$sym must stay off"
-              fail=1
-            else
-              echo "  ok   $sym off"
-            fi
-          done
-
-          # The manager's SuperUser/Module tabs depend on the UAPI version it
-          # speaks; BakaSU shipping this pin advertises 6.
-          if grep -qE "^static const __u32 KERNEL_SU_UAPI_VERSION = 6;" \
-               KernelSU/uapi/supercall.h 2>/dev/null || \
-             grep -qE "^static const __u32 KERNEL_SU_UAPI_VERSION = 6;" \
-               KernelSU/kernel/include/uapi/supercall.h 2>/dev/null; then
-            echo "  ok   BakaSU advertises uapi 6"
           else
-            echo "::error::BakaSU no longer advertises KERNEL_SU_UAPI_VERSION 6"
-            fail=1
+            for sym in CONFIG_KSU CONFIG_KSU_SUSFS CONFIG_NOMOUNT; do
+              if grep -qx "$sym=y" out/.config; then
+                echo "::error::Vanilla flavor must have $sym disabled"
+                fail=1
+              else
+                echo "  ok   Vanilla $sym disabled"
+              fi
+            done
           fi
 
-          # Scheduler and container features added on top of the SUSFS set.
-          # These are the ones userspace advertises: uclamp/schedtune for
-          # task_profiles, and the Droidspaces option set for containers.
+          # Scheduler and container features shared by both flavors.
           for sym in CONFIG_UCLAMP_TASK CONFIG_UCLAMP_TASK_GROUP \
                      CONFIG_CPU_FREQ_DEFAULT_GOV_SCHEDUTIL \
                      CONFIG_SCHED_TUNE CONFIG_SCHED_AUTOGROUP \
@@ -328,50 +343,227 @@ jobs:
             fi
           done
 
-          # Flow v1.1.0: ensure BORE, CASS, CFS_BANDWIDTH, SSBD and unpriv-BPF lockout stay off
-          for sym in CONFIG_SCHED_BORE CONFIG_SCHED_CASS CONFIG_CFS_BANDWIDTH CONFIG_ARM64_SSBD CONFIG_BPF_UNPRIV_DEFAULT_OFF; do
+          # Flow Kernel: Cross-ROM AOSP 11-17 ramdisk, F2FS compression & ZRAM compatibility
+          for sym in CONFIG_RD_XZ CONFIG_RD_LZO CONFIG_RD_LZ4 \
+                     CONFIG_F2FS_FS_COMPRESSION CONFIG_F2FS_FS_LZO \
+                     CONFIG_F2FS_FS_LZ4 CONFIG_F2FS_FS_ZSTD \
+                     CONFIG_CRYPTO_ZSTD CONFIG_ZRAM_WRITEBACK; do
             if grep -qx "$sym=y" out/.config; then
-              echo "::error::$sym must stay off for QTI EAS / AOSP responsiveness and MM stability"
+              echo "  ok   $sym=y"
+            else
+              echo "::error::$sym must stay enabled for cross-ROM compatibility"
+              fail=1
+            fi
+          done
+
+          # Flow Kernel: keep CFS_BANDWIDTH, SSBD and unpriv-BPF lockout off
+          for sym in CONFIG_CFS_BANDWIDTH CONFIG_ARM64_SSBD CONFIG_BPF_UNPRIV_DEFAULT_OFF; do
+            if grep -qx "$sym=y" out/.config; then
+              echo "::error::$sym must stay off for Flow Kernel responsiveness and MM stability"
               fail=1
             else
               echo "  ok   $sym off"
             fi
           done
 
-          # Every inline hook site must still be wired. A dropped hook does
-          # not fail to build - it fails silently at boot, which is how the
-          # init.rc size hook went missing and left modules stuck in
-          # modules_update until a userspace reboot replayed the stage.
-          for hook in \
-            "fs/exec.c:ksu_handle_execveat(&fd, &filename" \
-            "fs/open.c:ksu_handle_faccessat(&dfd, &fname" \
-            "fs/stat.c:ksu_handle_stat(&dfd, &fname" \
-            "fs/stat.c:ksu_handle_vfs_fstat(fd, &stat->size)" \
-            "fs/read_write.c:ksu_handle_sys_read(fd, &buf, &count)" \
-            "kernel/sys.c:ksu_handle_setresuid(ruid, euid, suid)" \
-            "kernel/reboot.c:ksu_handle_sys_reboot(magic1, magic2" \
-            "drivers/input/input.c:ksu_handle_input_handle_event(&type, &code"; do
-            f=${hook%%:*}
-            pat=${hook#*:}
-            if grep -qF "$pat" "$f"; then
-              echo "  ok   hook $f -> ${pat%%(*}"
+          # Flow Kernel: verify hardware LSE atomics, BORE, VMAP_STACK, SMP2P sleepstate, and hardening/audit symbols
+          for sym in CONFIG_ARM64_LSE_ATOMICS CONFIG_SCHED_BORE CONFIG_VMAP_STACK \
+                     CONFIG_QCOM_SMP2P_SLEEPSTATE \
+                     CONFIG_AUDIT CONFIG_AUDITSYSCALL \
+                     CONFIG_FTRACE CONFIG_BPF_EVENTS \
+                     CONFIG_SLAB_FREELIST_HARDENED CONFIG_SLAB_FREELIST_RANDOM \
+                     CONFIG_HARDENED_USERCOPY CONFIG_HARDEN_BRANCH_PREDICTOR \
+                     CONFIG_BUG_ON_DATA_CORRUPTION CONFIG_DEBUG_KERNEL; do
+            if grep -qx "$sym=y" out/.config; then
+              echo "  ok   $sym=y"
             else
-              echo "::error::manual hook missing: $f should call ${pat%%(*}"
+              echo "::error::$sym must stay enabled in Flow Kernel"
               fail=1
             fi
           done
 
-          # fs/susfs.c must have been compiled, not just selected
-          if [ -f out/fs/susfs.o ] ||
-             grep -qE "CC[[:space:]]+fs/susfs\.o" "$RUNNER_TEMP/build.log"; then
-            echo "  ok   fs/susfs.o compiled"
+          if grep -qE '^[[:space:]]+qcom_smem_state_update_bits\(smem_state, AWAKE_BIT, 0\);' kernel/power/suspend.c; then
+            echo "  ok   suspend.c clears AWAKE_BIT before enter_state"
           else
-            echo "::error::fs/susfs.o was never compiled"
+            echo "::error::kernel/power/suspend.c must clear AWAKE_BIT before enter_state"
             fail=1
           fi
 
-          # and the symbols must survive into the linked kernel. vmlinux is
-          # uncompressed; Image.gz would need gunzip before grepping.
+          if grep -qE '^#define PROACTIVE_COMPACT_ORDER[[:space:]]+pageblock_order$' mm/compaction.c; then
+            echo "  ok   mm/compaction.c uses pageblock_order for proactive compaction"
+          else
+            echo "::error::mm/compaction.c PROACTIVE_COMPACT_ORDER must be pageblock_order"
+            fail=1
+          fi
+
+          if grep -qE '^[[:space:]]+disksize = 5ULL << 30;' drivers/block/zram/zram_drv.c; then
+            echo "  ok   zram_drv.c sets 5 GiB zram0 floor"
+          else
+            echo "::error::drivers/block/zram/zram_drv.c must enforce 5 GiB zram0 floor"
+            fail=1
+          fi
+
+          if grep -qE '8000 : 30000;' kernel/sched/cpufreq_schedutil.c; then
+            echo "  ok   cpufreq_schedutil.c uses 8000 us Silver down_rate_limit_us"
+          else
+            echo "::error::kernel/sched/cpufreq_schedutil.c must set Silver down_rate_limit_us to 8000"
+            fail=1
+          fi
+
+          if grep -qE '^int vm_swappiness = 100;' mm/vmscan.c; then
+            echo "  ok   mm/vmscan.c defaults vm_swappiness = 100"
+          else
+            echo "::error::mm/vmscan.c must default vm_swappiness = 100"
+            fail=1
+          fi
+
+          if grep -qE '^uint __read_mostly sched_bore[[:space:]]+= 0;' kernel/sched/fair.c && \
+             grep -qE '^uint __read_mostly sched_bore_exempt_kswapd[[:space:]]+= 1;' kernel/sched/fair.c; then
+            echo "  ok   kernel/sched/fair.c keeps sched_bore = 0 with kswapd exempt"
+          else
+            echo "::error::kernel/sched/fair.c sched_bore / kswapd exemption mismatch"
+            fail=1
+          fi
+
+          if grep -qE '=[[:space:]]*1861\}; /\* 55% upmigrate \*/' kernel/sched/fair.c && \
+             grep -qE '=[[:space:]]*2275\}; /\* 45% downmigrate \*/' kernel/sched/fair.c; then
+            echo "  ok   kernel/sched/fair.c sets 55/45 WALT migration margins"
+          else
+            echo "::error::kernel/sched/fair.c must set 55/45 WALT migration margins"
+            fail=1
+          fi
+
+          # Flow Kernel: verify uclamp cgroup init, compaction cursors/yield, bounded zsmalloc shrinker, WSF=200, TTL=2000, GMU no-nap
+          if grep -qF 'tg->uclamp_req[clamp_id].value >' kernel/sched/core.c; then
+            echo "  ok   kernel/sched/core.c clamps child cgroup effective uclamp to request"
+          else
+            echo "::error::kernel/sched/core.c missing uclamp child task-group effective clamp fix"
+            fail=1
+          fi
+
+          if grep -qF 'if (cc->proactive && !compact_scanners_met(cc))' mm/compaction.c && \
+             grep -qF 'migrate_pfn > zone->compact_cached_migrate_pfn[0]' mm/compaction.c && \
+             grep -qF 'high_wmark_pages(zone)' mm/compaction.c; then
+            echo "  ok   mm/compaction.c persists proactive cursors and yields cleanly to kswapd"
+          else
+            echo "::error::mm/compaction.c missing proactive cursor persistence or WMARK_HIGH yield"
+            fail=1
+          fi
+
+          if grep -qF '__zs_compact_pool(pool, nr_to_scan)' mm/zsmalloc.c; then
+            echo "  ok   mm/zsmalloc.c bounds zs_shrinker_scan via __zs_compact_pool"
+          else
+            echo "::error::mm/zsmalloc.c zs_shrinker_scan must use bounded __zs_compact_pool"
+            fail=1
+          fi
+
+          if grep -qE '^#define DEFAULT_WATERMARK_SCALE_FACTOR 200$' mm/page_alloc.c; then
+            echo "  ok   mm/page_alloc.c uses DEFAULT_WATERMARK_SCALE_FACTOR 200"
+          else
+            echo "::error::mm/page_alloc.c must define DEFAULT_WATERMARK_SCALE_FACTOR 200"
+            fail=1
+          fi
+
+          if grep -qE '^static unsigned long lru_gen_min_ttl_ms = 2000;$' mm/vmscan.c; then
+            echo "  ok   mm/vmscan.c defaults lru_gen_min_ttl_ms = 2000"
+          else
+            echo "::error::mm/vmscan.c must default lru_gen_min_ttl_ms = 2000"
+            fail=1
+          fi
+
+          if grep -qF '/delete-property/ qcom,no-nap;' arch/arm64/boot/dts/qcom/atoll.dtsi; then
+            echo "::error::arch/arm64/boot/dts/qcom/atoll.dtsi must preserve stock qcom,no-nap on GMU A618"
+            fail=1
+          else
+            echo "  ok   atoll.dtsi preserves stock qcom,no-nap on GMU A618"
+          fi
+
+          # Flow Kernel: unlikely(sched_bore) branch hints + quiet-therm-step deadband/Silver UI protection
+          if ! grep -qE '(^|[^[:alnum:]_])likely\(sched_bore\)' kernel/sched/core.c kernel/sched/fair.c && \
+             grep -qE '(^|[^[:alnum:]_])unlikely\(sched_bore\)' kernel/sched/fair.c; then
+            echo "  ok   kernel/sched/{core,fair}.c uses unlikely(sched_bore)"
+          else
+            echo "::error::kernel/sched/{core,fair}.c must not keep likely(sched_bore) when default=0"
+            fail=1
+          fi
+
+          if sed -n '/skin_gold_trip0:/,/skin_gpu_trip0:/p' arch/arm64/boot/dts/qcom/atoll-thermal.dtsi | grep -q 'temperature = <45000>;' && \
+             sed -n '/skin_gold_trip0:/,/skin_gpu_trip0:/p' arch/arm64/boot/dts/qcom/atoll-thermal.dtsi | grep -q 'hysteresis = <1000>;' && \
+             sed -n '/skin_gpu_trip0:/,/skin_gold_trip1:/p' arch/arm64/boot/dts/qcom/atoll-thermal.dtsi | grep -q 'temperature = <46000>;' && \
+             sed -n '/skin_gpu_trip0:/,/skin_gold_trip1:/p' arch/arm64/boot/dts/qcom/atoll-thermal.dtsi | grep -q 'hysteresis = <1000>;' && \
+             sed -n '/skin_gold_trip1:/,/skin_modem_trip1_hvx:/p' arch/arm64/boot/dts/qcom/atoll-thermal.dtsi | grep -q 'temperature = <47000>;' && \
+             sed -n '/skin_gold_trip1:/,/skin_modem_trip1_hvx:/p' arch/arm64/boot/dts/qcom/atoll-thermal.dtsi | grep -q 'hysteresis = <1000>;' && \
+             sed -n '/skin_silver_trip:/,/skin_gpu_trip1:/p' arch/arm64/boot/dts/qcom/atoll-thermal.dtsi | grep -q 'temperature = <48000>;' && \
+             sed -n '/skin_silver_trip:/,/skin_gpu_trip1:/p' arch/arm64/boot/dts/qcom/atoll-thermal.dtsi | grep -q 'hysteresis = <1000>;'; then
+            echo "  ok   atoll-thermal.dtsi quiet-therm-step trips verified (Gold 45/47C, GPU 46C, Silver 48C @ 1000 mC)"
+          else
+            echo "::error::arch/arm64/boot/dts/qcom/atoll-thermal.dtsi missing quiet-therm-step deadband/Silver calibration"
+            fail=1
+          fi
+
+          # Packaging assertions (cross-ROM safety & rebrand checks)
+          if [ -f AnyKernel/Image.gz ]; then
+            echo "  ok   AnyKernel/Image.gz packaged"
+          else
+            echo "::error::AnyKernel/Image.gz missing"
+            fail=1
+          fi
+          if [ ! -f AnyKernel/dtbo.img ]; then
+            echo "  ok   AnyKernel/dtbo.img absent (ROM dtbo preserved)"
+          else
+            echo "::error::AnyKernel/dtbo.img must not be packaged by default"
+            fail=1
+          fi
+          if grep -qx "FLOW_FLAVOR=${FLOW_FLAVOR}" AnyKernel/anykernel.sh && grep -qx "BLOCK=boot" AnyKernel/anykernel.sh; then
+            echo "  ok   AnyKernel/anykernel.sh configured for ${FLOW_FLAVOR} + BLOCK=boot"
+          else
+            echo "::error::AnyKernel/anykernel.sh flavor/BLOCK mismatch"
+            fail=1
+          fi
+          if grep -qF "${FLOW_VER_DISPLAY}" AnyKernel/banner && \
+             grep -qx "kernel.string=${FLOW_TITLE} (${FLOW_FLAVOR}) by bagaasadit" AnyKernel/anykernel.sh && \
+             grep -qF "Version    : ${FLOW_VER_DISPLAY}" AnyKernel/anykernel.sh; then
+            echo "  ok   AnyKernel3 banner & anykernel.sh match ${FLOW_TITLE} (${FLOW_FLAVOR})"
+          else
+            echo "::error::AnyKernel3 banner/anykernel.sh version/title mismatch for ${FLOW_TITLE} (${FLOW_FLAVOR})"
+            fail=1
+          fi
+
+          if [ "$FLOW_FLAVOR" = "BakaSU" ]; then
+            for hook in \
+              "fs/exec.c:ksu_handle_execveat(&fd, &filename" \
+              "fs/open.c:ksu_handle_faccessat(&dfd, &fname" \
+              "fs/stat.c:ksu_handle_stat(&dfd, &fname" \
+              "fs/stat.c:ksu_handle_vfs_fstat(fd, &stat->size)" \
+              "fs/read_write.c:ksu_handle_sys_read(fd, &buf, &count)" \
+              "kernel/sys.c:ksu_handle_setresuid(ruid, euid, suid)" \
+              "kernel/reboot.c:ksu_handle_sys_reboot(magic1, magic2" \
+              "drivers/input/input.c:ksu_handle_input_handle_event(&type, &code"; do
+              f=${hook%%:*}
+              pat=${hook#*:}
+              if grep -qF "$pat" "$f"; then
+                echo "  ok   hook $f -> ${pat%%(*}"
+              else
+                echo "::error::manual hook missing: $f should call ${pat%%(*}"
+                fail=1
+              fi
+            done
+
+            if [ -f out/fs/susfs.o ] || grep -qE "CC[[:space:]]+fs/susfs\.o" "$RUNNER_TEMP/build.log"; then
+              echo "  ok   fs/susfs.o compiled"
+            else
+              echo "::error::fs/susfs.o was never compiled"
+              fail=1
+            fi
+          else
+            if [ -f out/fs/susfs.o ]; then
+              echo "::error::out/fs/susfs.o must not exist in Vanilla build"
+              fail=1
+            else
+              echo "  ok   Vanilla excluded fs/susfs.o"
+            fi
+          fi
+
           img=out/vmlinux
           if [ ! -f "$img" ]; then
             img=out/arch/arm64/boot/Image
@@ -384,15 +576,32 @@ jobs:
           if [ -f "$img" ]; then
             EXPECTED_REL="5.15.207$(sed -n 's/^CONFIG_LOCALVERSION=//p' arch/arm64/configs/vendor/xiaomi/miatoll_defconfig | tr -d '"')"
             echo "  grepping $img ($(stat -c%s "$img") bytes)"
-            for str in susfs_init susfs_open_redirect susfs_add_sus_path \
-                       susfs_spoof_uname ksu_handle_execveat "$EXPECTED_REL"; do
-              if grep -qa -- "$str" "$img"; then
-                echo "  ok   image contains '$str'"
-              else
-                echo "::error::image is missing '$str'"
-                fail=1
-              fi
-            done
+            if grep -qa -- "$EXPECTED_REL" "$img"; then
+              echo "  ok   image contains '$EXPECTED_REL'"
+            else
+              echo "::error::image is missing '$EXPECTED_REL'"
+              fail=1
+            fi
+            if [ "$FLOW_FLAVOR" = "BakaSU" ]; then
+              for str in susfs_init susfs_open_redirect susfs_add_sus_path \
+                         susfs_spoof_uname ksu_handle_execveat; do
+                if grep -qa -- "$str" "$img"; then
+                  echo "  ok   image contains '$str'"
+                else
+                  echo "::error::image is missing '$str'"
+                  fail=1
+                fi
+              done
+            else
+              for str in susfs_init ksu_handle_execveat; do
+                if grep -qa -- "$str" "$img"; then
+                  echo "::error::Vanilla image must not contain '$str'"
+                  fail=1
+                else
+                  echo "  ok   Vanilla image omits '$str'"
+                fi
+              done
+            fi
           else
             echo "::error::no built kernel image found"
             fail=1
@@ -412,18 +621,21 @@ jobs:
         if: success()
         run: |
           set -euo pipefail
-          ZIP=$(ls -1 AnyKernel/Flow-Kernel-*.zip | head -1)
+          ZIP=$(ls -1 AnyKernel/Flow-${FLOW_ID}-${FLOW_FLAVOR}-miatoll-*.zip | head -1)
           ls -lh "$ZIP"
+          KIMG="out/arch/arm64/boot/Image.gz"
+          [ -f "$KIMG" ] || KIMG="out/arch/arm64/boot/Image"
           {
-            echo "## Flow Kernel ${FLOW_VER} build artifact"
+            echo "## ${FLOW_TITLE} (${FLOW_FLAVOR}) build artifact"
             echo
             echo "| item | value |"
             echo "|---|---|"
+            echo "| flavor | \`${FLOW_FLAVOR}\` |"
             echo "| zip | \`$(basename "$ZIP")\` |"
             echo "| size | $(du -h "$ZIP" | cut -f1) |"
             echo "| sha256 | \`$(sha256sum "$ZIP" | cut -d' ' -f1)\` |"
-            echo "| Image | $(du -h out/arch/arm64/boot/Image | cut -f1) |"
-            echo "| dtbo.img | $(du -h out/arch/arm64/boot/dtbo.img | cut -f1) |"
+            echo "| kernel image ($(basename "$KIMG")) | $(du -h "$KIMG" | cut -f1) |"
+            echo "| dtbo.img | $(du -h out/arch/arm64/boot/dtbo.img | cut -f1) (compiled only; ROM dtbo preserved) |"
             echo "| clang | \`$("$NEUTRON_DIR/bin/clang" --version | head -1)\` |"
           } | tee -a "$GITHUB_STEP_SUMMARY"
           ccache -s | head -15 || true
@@ -432,8 +644,8 @@ jobs:
         if: success()
         uses: actions/upload-artifact@v4
         with:
-          name: Flow-Kernel-${{ env.FLOW_VER }}-BakaSU-miatoll
-          path: AnyKernel/Flow-Kernel-*.zip
+          name: Flow-${{ env.FLOW_ID }}-${{ matrix.flavor }}-miatoll
+          path: AnyKernel/Flow-*.zip
           compression-level: 0
           if-no-files-found: error
           retention-days: 30
@@ -444,11 +656,12 @@ jobs:
           LOG="$RUNNER_TEMP/build.log"
           [ -f "$LOG" ] || : > "$LOG"
           {
-            echo "# Flow Kernel CI - FAILED run #${{ github.run_number }}"
+            echo "# Flow Kernel CI (${FLOW_FLAVOR}) - FAILED run #${{ github.run_number }}"
             echo
             echo "- run URL : ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}"
             echo "- ref     : ${{ github.ref }}"
             echo "- commit  : ${{ github.sha }}"
+            echo "- flavor  : ${FLOW_FLAVOR}"
             echo "- date    : $(date -u '+%Y-%m-%d %H:%M:%S UTC')"
             echo "- clang   : $("$NEUTRON_DIR/bin/clang" --version 2>/dev/null | head -1)"
             echo
@@ -464,7 +677,7 @@ jobs:
             echo '```'
             if [ -s "$RUNNER_TEMP/verify.log" ]; then
               echo
-              echo "## SUSFS verification output"
+              echo "## Verification output"
               echo '```'
               cat "$RUNNER_TEMP/verify.log"
               echo '```'
@@ -478,7 +691,7 @@ jobs:
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
-          RUNDIR="runs/$(date -u +%Y%m%d-%H%M%S)-run${{ github.run_number }}"
+          RUNDIR="runs/$(date -u +%Y%m%d-%H%M%S)-run${{ github.run_number }}-${FLOW_FLAVOR}"
           WORK=/tmp/logpush
           rm -rf "$WORK"; git init -q "$WORK"; cd "$WORK"
           git config user.name  "sixfaced-ci[bot]"
@@ -500,7 +713,7 @@ jobs:
           ls -1dt runs/*/ 2>/dev/null | tail -n +16 | xargs -r rm -rf
           printf 'CI build logs (failed runs). Latest runs live in runs/.\n' > README.md
           git add -A
-          git commit -q -m "build-logs: FAILED run #${{ github.run_number }} (${{ github.sha }})" || true
+          git commit -q -m "build-logs: FAILED run #${{ github.run_number }} [${FLOW_FLAVOR}] (${{ github.sha }})" || true
           git push -q origin HEAD:refs/heads/build-logs \
             || echo "::warning::could not push build-logs branch (token permissions?); logs are still in the run artifacts"
 
@@ -508,91 +721,153 @@ jobs:
         if: failure()
         uses: actions/upload-artifact@v4
         with:
-          name: build-logs-run${{ github.run_number }}
+          name: build-logs-${{ matrix.flavor }}-run${{ github.run_number }}
           path: |
             ${{ runner.temp }}/build.log
             ${{ runner.temp }}/ERRORS.md
           if-no-files-found: ignore
           retention-days: 30
 
-      # Publish Flow Kernel BakaSU zip and BakaSU Manager APK on a per-version GitHub Release page.
+  release:
+    name: Publish Flow Kernel Release
+    needs: [build]
+    if: success() && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Download build artifacts
+        uses: actions/download-artifact@v4
+        with:
+          pattern: Flow-*-miatoll
+          path: ${{ runner.temp }}/artifacts
+
       - name: Publish Flow Kernel per-version release
-        if: success() && (github.ref == 'refs/heads/main' || github.ref == 'refs/heads/bakasu')
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
-          set -eu
-          SRC=$(ls -1 AnyKernel/Flow-Kernel-*.zip | head -1)
-          OUT="$RUNNER_TEMP/Flow-Kernel-${FLOW_VER}-miatoll-BakaSU.zip"
-          cp "$SRC" "$OUT"
-          APK_PATH="$RUNNER_TEMP/${BAKASU_APK_NAME}"
-          curl -fL --retry 3 --retry-delay 3 -o "$APK_PATH" "${BAKASU_APK_URL}"
-          echo "${BAKASU_APK_SHA256}  ${APK_PATH}" | sha256sum -c -
-          ls -lh "$SRC" "$OUT" "$APK_PATH"
-          export OUT APK_PATH
+          set -euo pipefail
+          LOCALVER=$(sed -n 's/^CONFIG_LOCALVERSION=//p' arch/arm64/configs/vendor/xiaomi/miatoll_defconfig | tr -d '"')
+          FLOW_ID="${LOCALVER#-Flow-}"
+          if [ "$FLOW_ID" = "$LOCALVER" ] || [ -z "$FLOW_ID" ]; then
+            echo "::error::Unexpected CONFIG_LOCALVERSION='${LOCALVER}' (expected -Flow-<ver>-<codename>)"
+            exit 1
+          fi
+          FLOW_VER_DISPLAY="${FLOW_ID//-/ }"
+          FLOW_TITLE="Flow ${FLOW_VER_DISPLAY}"
+          FLOW_VER_NUM="${FLOW_ID%%-*}"
+          case "$FLOW_VER_NUM" in
+            v*) FLOW_TAG="$FLOW_VER_NUM" ;;
+            *)  FLOW_TAG="v${FLOW_VER_NUM}" ;;
+          esac
+          EXPECTED_REL="5.15.207${LOCALVER}"
+
+          SRC_BAKASU=$(find "$RUNNER_TEMP/artifacts" -type f -name "Flow-${FLOW_ID}-BakaSU-*.zip" | head -1 || true)
+          SRC_VANILLA=$(find "$RUNNER_TEMP/artifacts" -type f -name "Flow-${FLOW_ID}-Vanilla-*.zip" | head -1 || true)
+
+          OUT_BAKASU=""
+          OUT_VANILLA=""
+          APK_PATH=""
+          ASSETS=()
+
+          if [ -n "$SRC_BAKASU" ] && [ -f "$SRC_BAKASU" ]; then
+            OUT_BAKASU="$RUNNER_TEMP/Flow-${FLOW_ID}-miatoll-BakaSU.zip"
+            cp "$SRC_BAKASU" "$OUT_BAKASU"
+            ASSETS+=("$OUT_BAKASU")
+            APK_PATH="$RUNNER_TEMP/${BAKASU_APK_NAME}"
+            curl -fL --retry 3 --retry-delay 3 -o "$APK_PATH" "${BAKASU_APK_URL}"
+            echo "${BAKASU_APK_SHA256}  ${APK_PATH}" | sha256sum -c -
+            ASSETS+=("$APK_PATH")
+          fi
+
+          if [ -n "$SRC_VANILLA" ] && [ -f "$SRC_VANILLA" ]; then
+            OUT_VANILLA="$RUNNER_TEMP/Flow-${FLOW_ID}-miatoll-Vanilla.zip"
+            cp "$SRC_VANILLA" "$OUT_VANILLA"
+            ASSETS+=("$OUT_VANILLA")
+          fi
+
+          if [ "${#ASSETS[@]}" -eq 0 ]; then
+            echo "::error::No Flow Kernel build zips found in artifacts"
+            exit 1
+          fi
+
+          ls -lh "${ASSETS[@]}"
+          export FLOW_ID FLOW_TAG FLOW_TITLE EXPECTED_REL OUT_BAKASU OUT_VANILLA APK_PATH
           python3 - << 'PY' > "$RUNNER_TEMP/RELEASE_NOTES.md"
           import hashlib, os, re, subprocess
-          flow_ver = os.environ["FLOW_VER"]
-          out_zip = os.environ["OUT"]
-          apk_path = os.environ["APK_PATH"]
-          apk_name = os.environ["BAKASU_APK_NAME"]
-          apk_sha = os.environ["BAKASU_APK_SHA256"]
+
+          def sha256_file(path):
+              h = hashlib.sha256()
+              with open(path, "rb") as f:
+                  for chunk in iter(lambda: f.read(65536), b""):
+                      h.update(chunk)
+              return h.hexdigest()
+
+          flow_id = os.environ["FLOW_ID"]
+          flow_tag = os.environ["FLOW_TAG"]
+          flow_title = os.environ["FLOW_TITLE"]
+          uts = os.environ.get("EXPECTED_REL", f"5.15.207-Flow-{flow_id}")
+          repo = os.environ.get("GITHUB_REPOSITORY", "bagaasadit/Flow-Kernel")
+          out_bakasu = os.environ.get("OUT_BAKASU", "")
+          out_vanilla = os.environ.get("OUT_VANILLA", "")
+          apk_path = os.environ.get("APK_PATH", "")
+          apk_name = os.environ.get("BAKASU_APK_NAME", "")
+
           notes = ""
           if os.path.isfile("CHANGELOG.md"):
               with open("CHANGELOG.md", "r", encoding="utf-8") as f:
                   text = f.read()
-              m = re.search(rf"^##\s+\[{re.escape(flow_ver)}\][^\n]*\n(.*?)(?=^##\s+\[|\Z)", text, re.M | re.S)
+              m = re.search(rf"^##\s+\[{re.escape(flow_tag)}\][^\n]*\n(.*?)(?=^##\s+\[|\Z)", text, re.M | re.S)
               if m:
                   notes = m.group(1).strip()
           if not notes:
               log = subprocess.check_output(["git", "log", "-n", "10", "--format=- %s (%h)"], text=True).strip()
               notes = f"### Changes\n{log}"
-          h = hashlib.sha256()
-          with open(out_zip, "rb") as f:
-              for chunk in iter(lambda: f.read(65536), b""):
-                  h.update(chunk)
-          sha = h.hexdigest()
-          sz = os.path.getsize(out_zip)
-          apk_sz = os.path.getsize(apk_path)
-          img_sz = os.path.getsize("out/arch/arm64/boot/Image")
-          dtbo_sz = os.path.getsize("out/arch/arm64/boot/dtbo.img")
-          ksu = os.environ.get("KSU_COMMIT", "548d1dda")
-          uts = os.environ.get("EXPECTED_REL", f"5.15.207-Flow-{flow_ver}")
-          apk_dl = f"https://github.com/bagaasadit/Flow-Kernel/releases/download/{flow_ver}/{apk_name}"
-          print(f"## Flow Kernel {flow_ver}\n")
-          print("**Device:** Xiaomi Snapdragon 720G (`miatoll`: `curtana`, `joyeuse`, `excalibur`, `gram`)  ")
-          print("**Tested On:** Redmi Note 9 Pro (`joyeuse`, 6 GB / 64 GB) • Project Infinity-X 4.1 Vanilla (Android 17) + BiTGApps Core  ")
-          print(f"**Kernel Base:** Linux `4.14.357` (UTS `{uts}`) • **Root / Hiding:** BakaSU (`{ksu}`) + SUSFS + NoMount\n")
+
+          print(f"## {flow_title} ({flow_tag})\n")
+          print("**Device:** Xiaomi Snapdragon 720G (`miatoll`: `curtana`, `curtana_in_rf`, `joyeuse`, `excalibur`, `gram`)  ")
+          print("**Supported ROMs:** AOSP 11–17 (Linux 4.14 OSS vendor, e.g., Infinity-X 4.1/4.2+, LineageOS, crDroid) • ROM `dtbo` preserved untouched  ")
+          print(f"**Kernel Base:** Linux `4.14.357` (UTS `{uts}`)\n")
           print(notes)
           print()
-          print("### Root Manager (BakaSU)")
-          print("This kernel ships with **BakaSU** (KernelSU + SUSFS). Install the matching manager APK below to manage root access and modules:")
-          print(f"* **Download BakaSU Manager:** [{apk_name}]({apk_dl})\n")
-          print("### Build Info & Checksum")
-          print("| Item | Value |")
-          print("|---|---|")
-          print(f"| Image / dtbo | {img_sz / 1048576:.2f} MB / {dtbo_sz / 1048576:.2f} MB |")
-          print(f"| Zip (`{os.path.basename(out_zip)}`) | {sz:,} bytes ({sz / 1048576:.2f} MB) |")
-          print(f"| SHA-256 (Kernel Zip) | `{sha}` |")
-          print(f"| Manager APK (`{apk_name}`) | {apk_sz:,} bytes ({apk_sz / 1048576:.2f} MB) |")
-          print(f"| SHA-256 (Manager APK) | `{apk_sha}` |\n")
-          print("### Disclaimer (DYOR)")
-          print("> **Do Your Own Research — Flash at Your Own Risk.**  ")
-          print("> Modifying your device's kernel carries inherent risks. Always back up your `boot`, `dtbo`, and important personal data before flashing. The maintainer assumes no responsibility for bricked devices, data loss, hardware damage, or ROM/banking incompatibilities.")
+          print("### Choosing a Flavor")
+          print("* **`BakaSU`** — Built-in **BakaSU + SUSFS** (do **NOT** flash over a Magisk-patched `boot.img`; AnyKernel3 aborts safely if Magisk is present).")
+          print("* **`Vanilla`** — Clean **Non-KSU** kernel (safe for **Magisk** users or unrooted ROMs).\n")
+          if out_bakasu and apk_path:
+              apk_dl = f"https://github.com/{repo}/releases/download/{flow_tag}/{apk_name}"
+              print("### Root Manager (BakaSU Flavor)")
+              print("For the `BakaSU` flavor, install the matching manager APK below to manage root access and modules:")
+              print(f"* **Download BakaSU Manager:** [{apk_name}]({apk_dl})\n")
+
+          print("### Build Info & Checksums")
+          print("| Asset | Size | SHA-256 |")
+          print("|---|---|---|")
+          for p in (out_bakasu, out_vanilla, apk_path):
+              if p and os.path.isfile(p):
+                  sz = os.path.getsize(p)
+                  sha = sha256_file(p)
+                  print(f"| `{os.path.basename(p)}` | {sz:,} bytes ({sz / 1048576:.2f} MB) | `{sha}` |")
+          print()
+          print("### Module Compatibility & Disclaimer")
+          print(f"> **Do NOT stack third-party kernel/system tuning modules or tweak scripts** on top of {flow_title}.  ")
+          print("> Keep verified Recovery backups of your `boot` and `dtbo` images before flashing. Flash at your own risk.")
           PY
-          if gh release view "${FLOW_VER}" >/dev/null 2>&1; then
-            gh release upload "${FLOW_VER}" "$OUT" "$APK_PATH" --clobber
-            gh release edit "${FLOW_VER}" \
-              --title "Flow Kernel ${FLOW_VER}" \
+
+          if gh release view "${FLOW_TAG}" >/dev/null 2>&1; then
+            gh release upload "${FLOW_TAG}" "${ASSETS[@]}" --clobber
+            gh release edit "${FLOW_TAG}" \
+              --title "${FLOW_TITLE}" \
               --notes-file "$RUNNER_TEMP/RELEASE_NOTES.md" \
               --latest
           else
-            gh release create "${FLOW_VER}" "$OUT" "$APK_PATH" \
+            gh release create "${FLOW_TAG}" "${ASSETS[@]}" \
               --target "${{ github.sha }}" \
-              --title "Flow Kernel ${FLOW_VER}" \
+              --title "${FLOW_TITLE}" \
               --notes-file "$RUNNER_TEMP/RELEASE_NOTES.md" \
               --latest
           fi
-          gh release view "${FLOW_VER}" --json tagName,name,url,assets \
+          gh release view "${FLOW_TAG}" --json tagName,name,url,assets \
             -q '.tagName + " | " + .name + " | " + .url + " | " + (.assets | map(.name + " " + (.size|tostring) + "B") | join(", "))'
 

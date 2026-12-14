@@ -4,6 +4,37 @@ All notable releases of **Flow Kernel** (`miatoll` / SM7125) are documented in t
 
 ---
 
+## [v2.0] - 2026-12-14 — Flow 2.0 Aphelion
+
+### Summary & Multi-Cycle Validation (Pure Kernel)
+- **Unified Flagship Release (`5.15.207-Flow-2.0-Aphelion`):** Promotes the fully validated AOSP 11–17 Linux `4.14.357` runtime back onto **`bagaasadit/Flow-Kernel`** (continuing directly from `v1.2.4`) with `0` regressions across two full battery drain cycles (`9h 24m` & `9h 40m` Screen-On Time, `91%` & `90%` Deep Sleep, `0` kernel/dmesg errors, banking integrity verified) and a fanless `30`-minute CPU Throttling Test holding `100%` sustained performance (`Max 197.040 / Avg 188.764 / Min 173.789 GIPS`).
+
+### Architecture, Security & Stack Integrity
+- **ARMv8.2 LSE Atomics (`arch/arm64`, `miatoll_defconfig`):** Enabled `CONFIG_ARM64_LSE_ATOMICS=y` with ThinLTO-safe `DISABLE_LTO` on `atomic_ll_sc.o`.
+- **Virtually Mapped Kernel Stacks & Hardening:** Enabled guard-paged `CONFIG_VMAP_STACK=y` (`HAVE_ARCH_VMAP_STACK=y`) to eliminate contiguous `order-2` unmovable fork allocations, while keeping full security and audit hardening enabled (`AUDITSYSCALL=y`, `SLAB_FREELIST_HARDENED=y`, `SLAB_FREELIST_RANDOM=y`, `HARDENED_USERCOPY=y`, `HARDEN_BRANCH_PREDICTOR=y`, `BUG_ON_DATA_CORRUPTION=y`, `DEBUG_KERNEL=y`).
+- **Dead-Code Removal:** Disabled unused `CONFIG_NOMOUNT` in `miatoll_defconfig` (0 VFS hooks wired while `CONFIG_KSU_SUSFS` is active).
+
+### Scheduler (`WALT` + `schedutil` + Uclamp)
+- **Calibrated Silver Down-Rate (`kernel/sched/cpufreq_schedutil.c`):** Tuned Silver (`policy0`) `down_rate_limit_us` from `20000` µs to **`8000` µs** while keeping Gold (`30000` µs), WALT migration margins (`55% / 45%`), and `sched_util_clamp_min_rt_default = 384` intact — accelerating post-burst decay (`5.2s → 1.1s`) and cutting screen-on idle power without adding UI jitter.
+- **Task-Group Uclamp Child Fix (`kernel/sched/core.c`):** Fixed `alloc_uclamp_sched_group()` so new child cgroups initialize effective `UCLAMP_MIN` to `min(uclamp_req, parent->uclamp)` instead of inheriting `1024`.
+- **BORE `5.1.0` Runtime Toggle (`kernel/sched/fair.c`):** Defaults `sched_bore = 0` (`autogroup = 0`) with `PF_KSWAPD` exemption (`sched_bore_exempt_kswapd = 1`), `unlikely(sched_bore)` branch hints across `core.c`/`fair.c`, and live runtime sysctl toggles.
+
+### Memory Management, Compaction & Storage (`UFS 2.1`)
+- **Balanced `5 GiB` zRAM & MGLRU (`drivers/block/zram/zram_drv.c`, `mm/vmscan.c`, `mm/page_alloc.c`):** Raised pure-kernel `zram0` floor to **`5 GiB`** LZ4 on `>= 5 GiB` RAM devices (`4 GiB` devices untouched) alongside `vm_swappiness = 100`, `lru_gen_min_ttl_ms = 2000`, `DEFAULT_WATERMARK_SCALE_FACTOR = 200`, `vfs_cache_pressure = 60`, and bounded `zs_shrinker_scan()` (`__zs_compact_pool`).
+- **Proactive Compaction Cursors & `WMARK_HIGH` Yield (`mm/compaction.c`):** Uses `pageblock_order` (`order-3` / `32 KiB`, `base 2000 ms`, `4096 / 16384` scan budget, `proactiveness = 25`), persists scan cursors across budgeted passes, and yields cleanly above `WMARK_HIGH` to prevent repeated tail-PFN scans.
+- **Validated Storage Stack (`block/`, `mm/page-writeback.c`):** Kept `deadline` + `BLK_WBT 2000` µs + `nr_requests = 128` + `dirty 32 / 128 MiB` intact after isolated `T2` testing proved both tighter and looser alternatives regressed UI responsiveness or `PSI_IO`.
+
+### GPU (`Adreno 618`), Deep Sleep (`s2idle`) & Thermals
+- **GPU Idle Latch, Stock GMU & Bandwidth (`governor_msm_adreno_tz.c`, `atoll.dtsi`):** Fixed `msm-adreno-tz` `MIN_BUSY` idle latch so `<2%` (`>= 50 ms`) loads drop back to `267 MHz`, preserved stock Qualcomm GMU `qcom,no-nap;`, set `750 MHz` default bus vote to `11` (`DDR 1804 MHz`) with on-demand `bus-max = 12` (`DDR 2133 MHz`), and kept read-only `/sys/class/kgsl/kgsl-3d0/flowx_arc`.
+- **`s2idle` Wakeup Fixes (`kernel/power/suspend.c`, `smb1398-charger.c`):** Restored `AWAKE_BIT` clear in `pm_suspend()` (suppressing non-wakeup ADSP sensor wake storms while preserving wakeup sensors) and guarded `smb1398_resume()` / `charge_pump_master` uevents when no USB charger is active.
+- **Thermal Deadband Calibration (`atoll-thermal.dtsi`):** Tightened `quiet-therm-step` hysteresis from `2000` mC to **`1000` mC** across `skin_gold_trip0` (`45°C`), `skin_gpu_trip0` (`46°C`), and `skin_gold_trip1` (`47°C`), and raised `skin_silver_trip` to **`48000 / 1000` mC** while keeping ROM `dtbo`, charging trips, and `50°C`/`54°C` emergency limits intact.
+
+### Cross-ROM Packaging & CI (`BakaSU` & `Vanilla`)
+- **Dual-Flavor Builds & Safe AnyKernel3:** Ships both **`BakaSU`** (`KernelSU` + `SUSFS`) and **`Vanilla`** (Non-KSU / Magisk OK) packages with `-Flow-2.0-Aphelion` `CONFIG_LOCALVERSION`, untouched ROM `dtbo` preservation, `BLOCK=boot`, AOSP 11–17 ramdisk/F2FS/zRAM support, and pre-flash Magisk dual-root bootloop guard.
+- **Release Pipeline Hardening (`build.sh`, `.github/workflows/build-kernel.yml`):** Updated version parsing/tags/checksums for multi-part `Flow-<ver>-<codename>` releases and expanded CI assertions to lock all four calibrated `quiet-therm-step` thermal trips alongside `AnyKernel3` branding parity.
+
+---
+
 ## [v1.2.4] - 2026-11-25
 
 ### RT Clamp & Scheduler Efficiency (18-Run A/B + ABBA Validated)

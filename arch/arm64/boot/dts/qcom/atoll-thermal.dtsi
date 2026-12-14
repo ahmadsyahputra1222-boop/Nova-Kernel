@@ -1187,19 +1187,19 @@
 
 			skin_gold_trip0: gold-trip0 {
 				temperature = <45000>;
-				hysteresis = <2000>;
+				hysteresis = <1000>;
 				type = "passive";
 			};
 
 			skin_gpu_trip0: gpu-trip0 {
 				temperature = <46000>;
-				hysteresis = <2000>;
+				hysteresis = <1000>;
 				type = "passive";
 			};
 
 			skin_gold_trip1: gold-trip1 {
 				temperature = <47000>;
-				hysteresis = <2000>;
+				hysteresis = <1000>;
 				type = "passive";
 			};
 
@@ -1210,8 +1210,8 @@
 			};
 
 			skin_silver_trip: silver-trip {
-				temperature = <47000>;
-				hysteresis = <2000>;
+				temperature = <48000>;
+				hysteresis = <1000>;
 				type = "passive";
 			};
 

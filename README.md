@@ -1,109 +1,96 @@
-# Flow Kernel
+<p align="center">
+  <img src="assets/banner.jpg" alt="Flow 2.0 Aphelion — MIATOLL KERNEL" width="100%">
+</p>
 
-A tuned, stability-focused Linux kernel for Qualcomm Snapdragon 720G (`miatoll` / `SM7125`) devices — engineered around real telemetry to maximize sustained responsiveness, true multitasking memory retention, cool thermals, deep-sleep efficiency, and fast charging without placebo tweaks.
+# Flow 2.0 Aphelion — Custom Linux Kernel for Xiaomi `miatoll` (SM7125)
+
+Precision-tuned Linux `4.14.357` kernel (`5.15.207` UTS) for Xiaomi Snapdragon 720G (`miatoll`: `curtana`, `curtana_in_rf`, `joyeuse`, `excalibur`, `gram`), engineered for **sustained responsiveness, thermal stability, banking security, and daily battery efficiency**.
 
 [![Releases](https://img.shields.io/github/v/release/bagaasadit/Flow-Kernel?label=Latest%20Release&style=flat-square)](https://github.com/bagaasadit/Flow-Kernel/releases)
 [![Build Status](https://img.shields.io/github/actions/workflow/status/bagaasadit/Flow-Kernel/build-kernel.yml?branch=main&label=CI%20Build&style=flat-square)](https://github.com/bagaasadit/Flow-Kernel/actions/workflows/build-kernel.yml)
 
 ---
 
-## Supported Devices (`miatoll`)
+## Supported Devices & Compatibility
 
-Unified AnyKernel3 package for all Snapdragon 720G (`atoll`) variants running **Android 11 – 17**:
-
-| Device | Codename |
+| Item | Details |
 |---|---|
-| Redmi Note 9S | `curtana` |
-| Redmi Note 9 Pro (Global) | `joyeuse` |
-| Redmi Note 9 Pro Max | `excalibur` |
-| POCO M2 Pro | `gram` |
+| **Platform** | Qualcomm SM7125 (`atoll` / Snapdragon 720G) |
+| **Devices** | `curtana`, `curtana_in_rf`, `joyeuse`, `excalibur`, `gram` (`miatoll`) |
+| **Android Versions** | Android 11 – Android 17 (AOSP Linux 4.14 OSS Vendor; not for MIUI/HyperOS) |
+| **Kernel Base** | Linux `4.14.357` (`5.15.207-Flow-2.0-Aphelion` UTS) |
+| **Root & Flavors** | **`BakaSU`** (`KernelSU` + `SUSFS`) or **`Vanilla`** (Non-KSU / Magisk OK) |
 
-### Test Environment
-While the unified `miatoll` build supports all four variants above, all telemetry profiling and multi-cycle stability benchmarks are validated on:
-* **Device:** Redmi Note 9 Pro (`joyeuse`) — 6 GB RAM / 64 GB UFS
-* **ROM & GApps:** Project Infinity-X 4.1 Vanilla (Android 17) + BiTGApps Core
-
----
-
-## Kernel Base & Version Identity
-
-* **True Kernel Source Base:** Linux `4.14.357` (Qualcomm `msm-4.14` / `atoll`) with targeted modern Linux 5.x/6.x subsystem backports (MGLRU, `BLK_WBT`, BBRv3, LZ4 v1.11, TEO cpuidle, SUSFS, etc.).
-* **Reported `uname -r` (`5.15.207-Flow-vX.Y.Z`):** Derived dynamically from `CONFIG_LOCALVERSION` under `CONFIG_FAKE_UNAME_5_15=y` in [`init/version.c`](init/version.c) so modern Android 15–17 ROMs, userspace tooling, and apps remain fully compatible.
+* **BakaSU Manager APK:** [`BakaSU_v4.2.0-rc3_35252-arm64-v8a-release.apk`](https://github.com/bagaasadit/Flow-Kernel/releases/download/v2.0/BakaSU_v4.2.0-rc3_35252-arm64-v8a-release.apk)
+* **Companion Module (Optional):** [Flow Engine (`v2.5.5`)](https://github.com/bagaasadit/Flow-Engine) — [`Flow-Engine-v2.5.5.zip`](https://github.com/bagaasadit/Flow-Engine/releases/download/v2.5.5/Flow-Engine-v2.5.5.zip)
 
 ---
 
-## Key Features (Verified in Source)
+## Architecture & Engineering Highlights (`Flow 2.0 Aphelion`)
 
-### Performance, Scheduling & 60Hz Smoothness
-* **QTI EAS (Kryo-465 Model) + 8ms PELT + `HZ=300`:** Balances snappy frame pacing with low power consumption, paired with RT efficiency clamp (`sched_util_clamp_min_rt_default = 384`), `init`-protected WALT migration thresholds (`55%` up / `45%` down), `schedtune.prefer_idle = 1` on `foreground` for `SystemUI`/UI frame responsiveness, and in-kernel `CONFIG_CPUSET_ASSIST` isolating `background` (`0-2`) and `system-background` (`0-3`) while keeping `foreground`, `top-app`, and `camera-daemon` on `0-7`.
-* **Direct `schedutil` Scaling & `SCHEDTUNE_BOOST_HOLD_ALL`:** Removes the 20% lower-OPP hysteresis in `get_next_freq()`, holds Gold frequencies smoothly with `30 ms` `down_rate_limit_us` (`20 ms` on Silver), clamps `stale_ns` to a 12 ms floor for 60Hz frame continuity, and retains SchedTune boost across brief UI/RenderThread sleeps.
-* **Recalibrated `quiet-therm-step` Thermals:** Fixed `step_wise` multi-trip premature arming with cascading cooling-map lower bounds so each Gold/Silver stage triggers strictly at its threshold — 3-stage Gold CPU throttling (`45°C` -> `1996.8 MHz`, `47°C` -> `1708.8 MHz`, `50°C` emergency -> `1267.2 MHz`), `47°C`/`50°C` Silver scaling (`1516.8 MHz` -> `1248.0 MHz`), independent GPU trips (`46°C`/`48°C`/`50°C` -> `430 MHz`), tropical-friendly modem hysteresis (`2°C`), and a `49°C` hardware charging pause / USB bypass (`lvl 16`) to protect the battery under sustained extreme loads.
-
-### Memory Management & Multitasking
-* **Fixed Multi-Gen LRU (MGLRU) with Working-Set Protection:** Includes generation aging & memcg migration race fixes, `kswapd` full-to-high-watermark reclaim, and default `lru_gen/min_ttl_ms = 1000` to protect active foreground apps.
-* **Widened Watermarks & Early `kswapd` Wakeup Cushion:** `WMARK_LOW` decoupled from `watermark_scale_factor` (`~35.8 MB` `LOW`, `~106.1 MB` `HIGH` on 6 GB devices) with `watermark_scale_factor` floor locked at `125` (`~70.4 MB` `kswapd` runway) and early `kswapd` wakeup at `~71 MB` to prevent premature `lmkd` low-watermark kills.
-* **4 GiB `LZ4` zRAM & Budgeted Proactive Compaction:** Pure-kernel `4 GiB` `zram0` floor on 6+ GB variants paired with `vm.swappiness` capped cleanly at `60` (`kvzalloc` Binder buffers, `64 MiB` `reusable` `linux,cma`) and Deep-Sleep-safe budgeted movable proactive compaction (`PROACTIVE_COMPACT_ORDER = pageblock_order`, `GFP_HIGHUSER_MOVABLE` `suitable_migration_source` filtering, `vm.compaction_proactiveness = 30`, per-CPU `pcp` drain) to reduce buddy fragmentation and allocation stalls.
-
-### Storage (`UFS 2.1` + `F2FS`)
-* **Block Writeback Throttling (`CONFIG_BLK_WBT_SQ=y`):** Throttles heavy background buffered writes dynamically whenever interactive read/sync latency spikes, keeping messaging apps and SystemUI responsive under heavy file I/O.
-* **Bounded Writeback Queue:** Caps `dirty_background_bytes` at `32 MiB`, `dirty_bytes` at `128 MiB`, `dirty_writeback_centisecs` at `200`, and clamps `dirty_expire_centisecs` (`200..500`) cleanly against legacy ROM `init.rc` overrides.
-* **Flash-Tuned `deadline` I/O Scheduler:** `read_expire=100ms`, `write_expire=1500ms`, `writes_starved=4`, `fifo_batch=8`, and `front_merges=0`.
-
-### Battery, Deep Sleep & Charging
-* **Deep Sleep & Charger Stability Fixes:** Plugs unnecessary `charge_pump_master` / `smb1398` power-supply notifications when unplugged (`battery.c` & `smb1398-charger.c`) and rate-limits `sdam-sts` (`PULSE_SKIP_IRQ_BIT`) `usb_main_psy` uevents (`<= 1 Hz`) with `smblib_icl_change_work` deduplication (`smb5-lib.c`) to stop fast-charge taper IRQ/uevent storms while keeping QC/PD fast charging instant, alongside `TEO` tickless deep C-state fixes and `CONFIG_RCU_FAST_NO_HZ=y`.
-* **Fast Charging:** Unlocked PD / HVDCP3.5 33W charging ceiling with calibrated PMIC charging thermal trips.
-
-### Root, Networking & Extras
-* **BakaSU + SUSFS + NoMount:** Inline-hooked KernelSU (BakaSU) with full SUSFS hiding hooks intact for banking compatibility.
-* **Networking:** `BBRv3` (`CONFIG_DEFAULT_BBR=y`) paired with `fq_codel` (`WESTWOOD` & `CUBIC` also built-in).
-* **Display & Haptics:** KCAL color calibration (`CONFIG_DRM_MSM_KCAL_CTRL=y`), refined AW8624 perceptual gain curve (`0x44`/`0x6C`/`0x74`) + `wf_10` `3300 mV` tuning for firmer Back Gesture feedback, 5s-cached `ram_vbat_comp` voltage compensation, and extended `stop_delay` poll reliability.
+1. **ARMv8.2 LSE Atomics & Hardened Runtime Integrity**
+   * `CONFIG_ARM64_LSE_ATOMICS=y` with ThinLTO-safe `DISABLE_LTO` on `atomic_ll_sc.o` and guard-paged `CONFIG_VMAP_STACK=y` eliminating contiguous `order-2` unmovable kernel stack fragmentation on thread forks.
+   * Retains full upstream security and audit hardening (`AUDITSYSCALL=y`, `HARDEN_BRANCH_PREDICTOR=y`, `SLAB_FREELIST_HARDENED=y`, `SLAB_FREELIST_RANDOM=y`, `HARDENED_USERCOPY=y`, `BUG_ON_DATA_CORRUPTION=y`, `DEBUG_KERNEL=y`) alongside `AUDIT=y`, `FTRACE=y`, and `BPF_EVENTS=y`.
+2. **A/B-Validated WALT Scheduler Defaults & Uclamp Fix**
+   * Defaults to `sched_bore = 0` (`BORE 5.1.0` with `PF_KSWAPD` exemption stays compiled in with `unlikely(sched_bore)` branch hints and runtime toggle via `/proc/sys/kernel/sched_bore`), `sched_autogroup_enabled = 0`, WALT up/down-migration thresholds of **`55% / 45%`** (`sched_util_clamp_min_rt_default = 384`), and Silver (`policy0`) `schedutil/down_rate_limit_us = 8000` µs (`Gold = 30000` µs).
+   * Fixed `alloc_uclamp_sched_group()` so newly created child cgroups initialize effective `UCLAMP_MIN` from `min(uclamp_req, parent)` instead of inheriting `1024`.
+3. **Harmony Memory & Multitasking Architecture**
+   * Pure-kernel `5 GiB` LZ4 `zram0` floor on `>= 5 GiB` RAM devices (`4 GiB` devices left untouched) with bounded `zs_shrinker_scan()` (`__zs_compact_pool`), `CONFIG_ZRAM_WRITEBACK=y`, and `CONFIG_CRYPTO_ZSTD=y`.
+   * Unlocked MGLRU (`vm_swappiness = 100`, tunable `0..200`, `lru_gen/min_ttl_ms = 2000`) and calibrated `kswapd` hysteresis (`watermark_scale_factor = 200`, `~112 MiB` band with lean `WMARK_LOW`).
+   * `pageblock_order` (`order-3` / `32 KiB`) budgeted proactive compaction (`COMPACT_PROACTIVE_BASE_MS = 2000ms`, scan budgets `4096 / 16384`, `proactiveness = 25`) with cursor persistence across budgeted passes, `WMARK_HIGH` yield gating, preserved backoff, and `vfs_cache_pressure = 60`.
+4. **Adreno 618 GPU Power Collapse & On-Demand `DDR 2133 MHz`**
+   * Fixes the `msm-adreno-tz` `MIN_BUSY` idle-latch bug (`>=50 ms` `<2%` load steps cleanly back down to `267 MHz`) and preserves stock Qualcomm GMU `qcom,no-nap;` (`force_no_nap = 1`, hardware IFPC inter-frame collapse) for immediate `kgsl_pwrscale_update()`.
+   * Sets `750 MHz` default bus vote to `11` (`DDR 1804 MHz`) while keeping `bus-max = 12` (`DDR 2133 MHz`, `8137 MiB/s`) unlocked on demand for heavy gaming loads.
+   * Persistent read-only RPMh voltage-level telemetry exposed at `/sys/class/kgsl/kgsl-3d0/flowx_arc`.
+5. **Deep Sleep `s2idle` Guards (`smp2p_sleepstate` & `smb1398`)**
+   * Restores `AWAKE_BIT` AP-sleep notification to ADSP/SEE in `pm_suspend()` (suppressing non-wakeup ADSP sensor streams during `s2idle` while preserving wakeup sensors like `pickup` and proximity).
+   * Guards `smb1398_resume()` and `charge_pump_master` uevent emissions when USB/switcher is inactive, preventing spurious wake storms after unplugging fast chargers.
+6. **Thermal Deadband Calibration & UI Smoothness Under Load (`quiet-therm-step`)**
+   * Eliminates the `45–47°C` hysteresis trap in `atoll-thermal.dtsi` (`1000` mC hysteresis on `skin_gold_trip0/1` and `skin_gpu_trip0`) and raises `skin_silver_trip` to `48°C / 1°C` so UI rendering stays responsive while keeping emergency `50°C`/`54°C` and charging safeguards intact.
 
 ---
 
-## Downloads & Releases
+## Runtime Controls
 
-Every release version has its own dedicated release page containing the flashable kernel zip, matching **BakaSU Manager APK**, SHA-256 checksums, and per-version changelog:
-
-* **All Releases (Per-Version):** 👉 **[GitHub Releases](https://github.com/bagaasadit/Flow-Kernel/releases)**
-* **BakaSU Manager APK (`v4.2.0-rc3`):** [BakaSU_v4.2.0-rc3_35252-arm64-v8a-release.apk](https://github.com/bagaasadit/Flow-Kernel/releases/download/v1.2.4/BakaSU_v4.2.0-rc3_35252-arm64-v8a-release.apk)  
-  SHA-256: `43ccd6ec08844bf656b0800d84567c4f04412203446e6dada9570008f180fe25`
-
----
-
-## Installation
-
-1. Download `Flow-Kernel-vX.Y.Z-miatoll-BakaSU.zip` **and** `BakaSU_v4.2.0-rc3_35252-arm64-v8a-release.apk` from the version's page under **[Releases](https://github.com/bagaasadit/Flow-Kernel/releases)** (verify the SHA-256 checksums if desired).
-2. Flash the kernel zip in a custom recovery (TWRP/OrangeFox) or a Kernel Flasher app (Franco Kernel Manager / Horizon Kernel Flasher).
-   * AnyKernel3 automatically backs up your current `boot` and `dtbo` images to `/sdcard/backup_boot.img` and `/sdcard/backup_dtbo.img` before flashing.
-3. Reboot to system and install **BakaSU Manager** (`BakaSU_v4.2.0-rc3_35252-arm64-v8a-release.apk`) to manage root access, modules, and SUSFS configuration.
+| Node | Values | Description |
+|---|---|---|
+| `/proc/sys/kernel/sched_bore` | `0` / `1` *(default: `0`)* | Toggle BORE 5.1.0 burst-oriented scheduling at runtime. |
+| `/proc/sys/kernel/sched_bore_exempt_kswapd` | `0` / `1` *(default: `1`)* | Toggle `PF_KSWAPD` (`kswapd0`) burst-penalty exemption. |
+| `/sys/class/kgsl/kgsl-3d0/flowx_arc` | Read-only | Inspect RPMh `gfx.lvl`, `cx.lvl`, and `mx.lvl` VLVL tables. |
 
 ---
 
-## Disclaimer (DYOR)
+## Official Companion Module — Flow Engine
 
-> **Do Your Own Research — Flash at Your Own Risk.**  
-> Custom kernels modify low-level hardware, memory, thermal, and power behavior. Although every release is tested thoroughly on `Redmi Note 9 Pro (6/64)` running `Infinity-X 4.1 Vanilla (Android 17) + BiTGApps Core`, you are responsible for verifying compatibility with your own ROM/setup and backing up your `boot`, `dtbo`, and important data before flashing. The maintainer assumes no liability for bootloops, data loss, hardware issues, or banking/Play Integrity changes.
+**[Flow Engine](https://github.com/bagaasadit/Flow-Engine)** (`Magisk` / `KernelSU` / `BakaSU` / `APatch`) is officially synced with **Flow 2.0 Aphelion**: when installed on Flow Kernel, it automatically leaves the kernel's validated scheduler, zRAM, MGLRU, GPU, and thermal defaults untouched (`flow_default` profile) while adding:
 
----
+* **Zero-Root Companion App & 5 Quick Settings Tiles** (loopback IPC only; zero storage permissions; Root Manager WebUI also supported).
+* **Power & 1 Hz Live Telemetry:** Automatic Charging / Discharging chart switch on USB plug/unplug, Adaptive Hardware Bypass Charging, Charge Limit, Thermal Cooldown, Battery Saver, and Scheduled Auto-Sleep.
+* **Storage Explorer & Smart Cleaner:** Multi-volume browsing (Internal + SD Card), Recycle Bin toggle, proportional size analyzer, per-app storage management, and 5-engine Smart Cleaner.
+* **System Guard (`OFF` by default):** 1-Tap System Adblock (`hosts`), Per-App Firewall (`iptables`, zero VPN slot), and App Control (boot auto-start blocker, `AppOps`, safe Debloater).
+* **Device Tuning & OTA Updates:** Optional KCAL color presets, AOSP Scroll/Touch RRO overlays, Game Booster, Hibernator, and built-in root-manager OTA updates.
 
-## Building from Source
-
-Flow Kernel builds using LLVM / **Neutron Clang** with ThinLTO + Polly (`CONFIG_LLVM_POLLY=y`, no GNU binutils).
-
-```bash
-git clone --depth=1 https://github.com/bagaasadit/Flow-Kernel.git -b main Flow-Kernel
-cd Flow-Kernel
-./build.sh
-```
-
-`build.sh` validates host prerequisites (`make`, `tar`, `zip`, `bc`, `bison`, `flex`, `zstd`, `curl`/`wget`), probes Polly support, clones BakaSU at the pinned commit, compiles `out/arch/arm64/boot/Image`, `cust-atoll-ab.dtb`, and `dtbo.img`, and packages `AnyKernel/Flow-Kernel-vX.Y.Z-BakaSU-miatoll-<timestamp>.zip`.
+Download: [`Flow-Engine-v2.5.5.zip`](https://github.com/bagaasadit/Flow-Engine/releases/download/v2.5.5/Flow-Engine-v2.5.5.zip)
 
 ---
 
-## Credits & License
+## Verification Methodology
 
-* Upstream kernel lineage: **Sixfaced** ([`NothingNormal`](https://github.com/NothingNormal) / `rkmandilwar-rgb`) & **BlackHole** (`kim_chi_96` / `arshad-jamil33`) — full git commit history preserved
-* Linux Kernel contributors & Qualcomm CAF / LineageOS `msm-4.14` (`atoll` / `miatoll`) base
-* [Baka-SU / BakaSU](https://github.com/Baka-SU/BakaSU) & SUSFS contributors
-* Neutron Toolchains, osm0sis (AnyKernel3), and upstream MGLRU / BBRv3 / BLK_WBT authors
-* Licensed under the **GNU General Public License v2.0 (GPLv2)** — see [COPYING](COPYING).
+Every subsystem change in **Flow 2.0 Aphelion** is validated using controlled same-boot A/B and balanced ABBA testing paired with continuous real-world device telemetry (`FlowMonitor` / `FlowBench`). Tweaks that cannot demonstrate measurable improvements or introduce thermal/reclaim regressions are rejected or reverted.
+
+---
+
+## Installation & Module Compatibility
+
+1. Reboot to Recovery (OrangeFox / TWRP).
+2. *(Recommended)* Create manual backups of `boot` and `dtbo` — AnyKernel3 also attempts automatic pre-flash backups to `/sdcard/backup_boot_pre_flow.img` and `/sdcard/backup_dtbo_pre_flow.img` when `/data` is mounted.
+3. Flash `Flow-2.0-Aphelion-miatoll-BakaSU.zip` (or `-Vanilla.zip` for Magisk / unrooted ROMs; ROM `dtbo` is preserved untouched) and reboot.
+
+> **Module Compatibility Notice:**
+> **[Flow Engine](https://github.com/bagaasadit/Flow-Engine) is the only officially synced companion module** for Flow Kernel. **Do NOT stack third-party kernel or system tuning modules** (scheduler, CPU/GPU, memory, or sleep tweak scripts and all-in-one tweak packs) on top of Flow Kernel. Overriding validated scheduler, memory, or thermal parameters frequently causes lockscreen freezes, excessive heat, or battery drain.
+
+---
+
+## Disclaimer
+
+Custom kernels modify low-level hardware scheduling, power, and memory behavior. Keep verified `boot` and `dtbo` backups ready in Recovery and flash at your own risk.
