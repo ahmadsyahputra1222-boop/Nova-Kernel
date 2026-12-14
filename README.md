@@ -22,7 +22,7 @@ Precision-tuned Linux `4.14.357` kernel (`5.15.207` UTS) for Xiaomi Snapdragon 7
 | **Root & Flavors** | **`BakaSU`** (`KernelSU` + `SUSFS` + `NoMount`) or **`Vanilla`** (Non-KSU / Magisk OK) |
 
 * **BakaSU Manager APK:** [`BakaSU_v4.2.0-rc3_35252-arm64-v8a-release.apk`](https://github.com/bagaasadit/Flow-Kernel/releases/download/v2.0/BakaSU_v4.2.0-rc3_35252-arm64-v8a-release.apk)
-* **Companion Module (Optional):** [Flow Engine (`v2.5.7`)](https://github.com/bagaasadit/Flow-Engine) — [`Flow-Engine-v2.5.7.zip`](https://github.com/bagaasadit/Flow-Engine/releases/download/v2.5.7/Flow-Engine-v2.5.7.zip)
+* **Companion Module (Optional):** [Flow Engine (`v2.5.8`)](https://github.com/bagaasadit/Flow-Engine) — [`Flow-Engine-v2.5.8.zip`](https://github.com/bagaasadit/Flow-Engine/releases/download/v2.5.8/Flow-Engine-v2.5.8.zip)
 
 ---
 
@@ -70,7 +70,7 @@ Precision-tuned Linux `4.14.357` kernel (`5.15.207` UTS) for Xiaomi Snapdragon 7
 * **System Guard (`OFF` by default):** 1-Tap System Adblock (`hosts`), Per-App Firewall (`iptables`, zero VPN slot), and App Control (boot auto-start blocker, `AppOps`, safe Debloater).
 * **Device Tuning & OTA Updates:** Optional KCAL color presets, AOSP Scroll/Touch RRO overlays, Game Booster, Hibernator, and built-in root-manager OTA updates.
 
-Download: [`Flow-Engine-v2.5.7.zip`](https://github.com/bagaasadit/Flow-Engine/releases/download/v2.5.7/Flow-Engine-v2.5.7.zip)
+Download: [`Flow-Engine-v2.5.8.zip`](https://github.com/bagaasadit/Flow-Engine/releases/download/v2.5.8/Flow-Engine-v2.5.8.zip)
 
 ---
 
