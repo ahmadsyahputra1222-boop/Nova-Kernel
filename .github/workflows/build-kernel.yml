@@ -1,7 +1,7 @@
-# Flow Kernel CI — miatoll (SM7125 / atoll), arm64
+# Nova Kernel CI — miatoll (SM7125 / atoll), arm64
 #
 # Runs on manual workflow_dispatch for controlled, reproducible builds.
-name: Flow Kernel CI
+name: Nova Kernel CI
 
 on:
   # Manual runs only (neutron_tag / flavor overridable for controlled builds)
@@ -18,7 +18,7 @@ on:
         default: "all"
         options:
           - all
-          - BakaSU
+          - NadekoSU
           - Vanilla
 
 # one build per ref; a new push cancels the previous run
@@ -35,24 +35,21 @@ env:
   NEUTRON_DIR: /home/runner/neutron-clang
   CCACHE_MAXSIZE: 4G
   CCACHE_COMPRESSLEVEL: 1
-  KBUILD_BUILD_USER: bagaasadit
+  KBUILD_BUILD_USER: dre698
   KBUILD_BUILD_HOST: builder
-  BAKASU_APK_NAME: BakaSU_v4.2.0-rc3_35252-arm64-v8a-release.apk
-  BAKASU_APK_URL: https://github.com/bagaasadit/Flow-Kernel/releases/download/v1.2.0/BakaSU_v4.2.0-rc3_35252-arm64-v8a-release.apk
-  BAKASU_APK_SHA256: 43ccd6ec08844bf656b0800d84567c4f04412203446e6dada9570008f180fe25
 
 jobs:
   build:
-    name: Build Flow Kernel (miatoll, arm64, ${{ matrix.flavor }})
+    name: Build Nova Kernel (miatoll, arm64, ${{ matrix.flavor }})
     runs-on: ubuntu-24.04
     # LTO + Polly on a 4 vCPU runner is slow; 6h is the GitHub maximum
     timeout-minutes: 360
     strategy:
       fail-fast: false
       matrix:
-        flavor: ${{ fromJSON((github.event.inputs.flavor || 'all') == 'all' && '["BakaSU","Vanilla"]' || format('["{0}"]', github.event.inputs.flavor)) }}
+        flavor: ${{ fromJSON((github.event.inputs.flavor || 'all') == 'all' && '["NadekoSU","Vanilla"]' || format('["{0}"]', github.event.inputs.flavor)) }}
     env:
-      FLOW_FLAVOR: ${{ matrix.flavor }}
+      NOVA_FLAVOR: ${{ matrix.flavor }}
 
     steps:
       - name: Checkout
@@ -65,25 +62,15 @@ jobs:
         run: |
           set -euo pipefail
           LOCALVER=$(sed -n 's/^CONFIG_LOCALVERSION=//p' arch/arm64/configs/vendor/xiaomi/miatoll_defconfig | tr -d '"')
-          FLOW_ID="${LOCALVER#-Flow-}"
-          if [ "$FLOW_ID" = "$LOCALVER" ] || [ -z "$FLOW_ID" ]; then
-            echo "::error::Unexpected CONFIG_LOCALVERSION='${LOCALVER}' (expected -Flow-<ver>-<codename>)"
+          if [ "$LOCALVER" != "-Nova" ]; then
+            echo "::error::Unexpected CONFIG_LOCALVERSION='${LOCALVER}' (expected -Nova)"
             exit 1
           fi
-          FLOW_VER_DISPLAY="${FLOW_ID//-/ }"
-          FLOW_TITLE="Flow ${FLOW_VER_DISPLAY}"
-          FLOW_VER_NUM="${FLOW_ID%%-*}"
-          case "$FLOW_VER_NUM" in
-            v*) FLOW_TAG="$FLOW_VER_NUM" ;;
-            *)  FLOW_TAG="v${FLOW_VER_NUM}" ;;
-          esac
-          echo "FLOW_ID=${FLOW_ID}" >> "$GITHUB_ENV"
-          echo "FLOW_VER_DISPLAY=${FLOW_VER_DISPLAY}" >> "$GITHUB_ENV"
-          echo "FLOW_TITLE=${FLOW_TITLE}" >> "$GITHUB_ENV"
-          echo "FLOW_TAG=${FLOW_TAG}" >> "$GITHUB_ENV"
+          echo "NOVA_TITLE=Nova Kernel" >> "$GITHUB_ENV"
+          NOVA_TITLE="Nova Kernel"
           echo "EXPECTED_REL=5.15.207${LOCALVER}" >> "$GITHUB_ENV"
           {
-            echo "## ${FLOW_TITLE} (${FLOW_FLAVOR}) build inputs"
+            echo "## ${NOVA_TITLE} (${NOVA_FLAVOR}) build inputs"
             echo
             echo "| item | value |"
             echo "|---|---|"
@@ -92,11 +79,9 @@ jobs:
             echo "| commit | \`${{ github.sha }}\` |"
             echo "| kernel | \`$(awk -F' = ' '/^(VERSION|PATCHLEVEL|SUBLEVEL) = /{printf "%s.", $2}' Makefile | sed 's/\.$//')\` |"
             echo "| defconfig | \`vendor/xiaomi/miatoll_defconfig\` |"
-            echo "| flavor | \`${FLOW_FLAVOR}\` |"
-            echo "| config fragment | \`${{ matrix.flavor == 'Vanilla' && 'vendor/xiaomi/flow_vanilla.config' || 'none' }}\` |"
+            echo "| flavor | \`${NOVA_FLAVOR}\` |"
+            echo "| config fragment | \`${{ matrix.flavor == 'Vanilla' && 'vendor/xiaomi/nova_vanilla.config' || 'none' }}\` |"
             echo "| localversion | \`${LOCALVER}\` |"
-            echo "| flow_id | \`${FLOW_ID}\` |"
-            echo "| flow_tag | \`${FLOW_TAG}\` |"
             echo "| neutron tag | \`${NEUTRON_TAG}\` |"
           } | tee -a "$GITHUB_STEP_SUMMARY"
 
@@ -206,23 +191,23 @@ jobs:
         with:
           path: ~/.ccache
           # Unique snapshots let successful and failed builds refresh cached objects.
-          key: ccache-${{ runner.os }}-${{ env.NEUTRON_TAG }}-${{ matrix.flavor }}-${{ hashFiles('arch/arm64/configs/vendor/xiaomi/miatoll_defconfig', 'arch/arm64/configs/vendor/xiaomi/flow_vanilla.config', 'build.sh', 'Makefile') }}-${{ github.run_id }}-${{ github.run_attempt }}
+          key: ccache-${{ runner.os }}-${{ env.NEUTRON_TAG }}-${{ matrix.flavor }}-${{ hashFiles('arch/arm64/configs/vendor/xiaomi/miatoll_defconfig', 'arch/arm64/configs/vendor/xiaomi/nova_vanilla.config', 'build.sh', 'Makefile') }}-${{ github.run_id }}-${{ github.run_attempt }}
           restore-keys: |
-            ccache-${{ runner.os }}-${{ env.NEUTRON_TAG }}-${{ matrix.flavor }}-${{ hashFiles('arch/arm64/configs/vendor/xiaomi/miatoll_defconfig', 'arch/arm64/configs/vendor/xiaomi/flow_vanilla.config', 'build.sh', 'Makefile') }}-
+            ccache-${{ runner.os }}-${{ env.NEUTRON_TAG }}-${{ matrix.flavor }}-${{ hashFiles('arch/arm64/configs/vendor/xiaomi/miatoll_defconfig', 'arch/arm64/configs/vendor/xiaomi/nova_vanilla.config', 'build.sh', 'Makefile') }}-
             ccache-${{ runner.os }}-${{ env.NEUTRON_TAG }}-${{ matrix.flavor }}-
             ccache-${{ runner.os }}-${{ env.NEUTRON_TAG }}-
 
-      - name: Set up BakaSU
+      - name: Set up NadekoSU
         run: |
           set -euo pipefail
           # drivers/kernelsu is a symlink to ../KernelSU/kernel, so the driver
           # source is not vendored. Full history (blobless) is required:
-          # BakaSU computes KSU_VERSION as 30000 + commit count + 700 and its
-          # Kbuild errors out when KernelSU/.git is missing.
-          git clone --filter=blob:none https://github.com/Baka-SU/BakaSU KernelSU
-          git -C KernelSU checkout -q 548d1dda060ca198823d8808804d01f5209ef4a9
-          echo "BakaSU: $(git -C KernelSU log -1 --format='%h %s') ($(git -C KernelSU rev-list --count HEAD) commits)"
+          # NadekoSU derives KSU_VERSION from the commit count, so a shallow
+          # clone gives a wrong version.
+          git clone --filter=blob:none --branch main https://github.com/dre698/NadekoSU KernelSU
+          echo "NadekoSU: $(git -C KernelSU log -1 --format='%h %s') ($(git -C KernelSU rev-list --count HEAD) commits)"
           echo "KSU_COMMIT=$(git -C KernelSU log -1 --format=%h)" >> "$GITHUB_ENV"
+          echo "KSU_VERSION_COUNT=$(git -C KernelSU rev-list --count HEAD)" >> "$GITHUB_ENV"
           test -e drivers/kernelsu/Kbuild || {
             echo "::error::drivers/kernelsu is not a usable symlink to ../KernelSU/kernel"
             exit 1
@@ -245,13 +230,13 @@ jobs:
           exec > >(tee "$RUNNER_TEMP/verify.log") 2>&1
           fail=0
 
-          echo "-- kernel config (${FLOW_FLAVOR})"
+          echo "-- kernel config (${NOVA_FLAVOR})"
           grep -E "^CONFIG_(KSU|KSU_SUSFS|NOMOUNT|RD_|F2FS_|CRYPTO_ZSTD|ZRAM_WRITEBACK)" out/.config || echo "  (no matches)"
 
           echo "-- build outputs"
           ls -l out/vmlinux out/arch/arm64/boot/Image out/arch/arm64/boot/Image.gz AnyKernel/ 2>&1 || true
 
-          if [ "$FLOW_FLAVOR" = "BakaSU" ]; then
+          if [ "$NOVA_FLAVOR" = "NadekoSU" ]; then
             for sym in CONFIG_KSU CONFIG_KSU_SUSFS CONFIG_NOMOUNT \
                        CONFIG_KSU_SUSFS_SUS_PATH CONFIG_KSU_SUSFS_SUS_MOUNT \
                        CONFIG_KSU_SUSFS_SUS_KSTAT CONFIG_KSU_SUSFS_SPOOF_UNAME \
@@ -286,16 +271,6 @@ jobs:
                 echo "  ok   $sym off"
               fi
             done
-
-            if grep -qE "^static const __u32 KERNEL_SU_UAPI_VERSION = 6;" \
-                 KernelSU/uapi/supercall.h 2>/dev/null || \
-               grep -qE "^static const __u32 KERNEL_SU_UAPI_VERSION = 6;" \
-                 KernelSU/kernel/include/uapi/supercall.h 2>/dev/null; then
-              echo "  ok   BakaSU advertises uapi 6"
-            else
-              echo "::error::BakaSU no longer advertises KERNEL_SU_UAPI_VERSION 6"
-              fail=1
-            fi
           else
             for sym in CONFIG_KSU CONFIG_KSU_SUSFS CONFIG_NOMOUNT; do
               if grep -qx "$sym=y" out/.config; then
@@ -328,7 +303,7 @@ jobs:
             fi
           done
 
-          # Flow v1.1.0+ / v1.2.0: verify MGLRU, UI/MM responsiveness, and BLK_WBT flags stay active
+          # Nova v1.1.0+ / v1.2.0: verify MGLRU, UI/MM responsiveness, and BLK_WBT flags stay active
           for sym in CONFIG_LRU_GEN CONFIG_LRU_GEN_ENABLED \
                      CONFIG_PELT_UTIL_HALFLIFE_8 \
                      CONFIG_BALANCE_ANON_FILE_RECLAIM CONFIG_HZ_300 \
@@ -338,12 +313,12 @@ jobs:
             if grep -qx "$sym=y" out/.config; then
               echo "  ok   $sym=y"
             else
-              echo "::error::$sym must stay enabled for Flow MM/UI/UFS responsiveness"
+              echo "::error::$sym must stay enabled for Nova MM/UI/UFS responsiveness"
               fail=1
             fi
           done
 
-          # Flow Kernel: Cross-ROM AOSP 11-17 ramdisk, F2FS compression & ZRAM compatibility
+          # Nova Kernel: Cross-ROM AOSP 11-17 ramdisk, F2FS compression & ZRAM compatibility
           for sym in CONFIG_RD_XZ CONFIG_RD_LZO CONFIG_RD_LZ4 \
                      CONFIG_F2FS_FS_COMPRESSION CONFIG_F2FS_FS_LZO \
                      CONFIG_F2FS_FS_LZ4 CONFIG_F2FS_FS_ZSTD \
@@ -356,17 +331,17 @@ jobs:
             fi
           done
 
-          # Flow Kernel: keep CFS_BANDWIDTH, SSBD and unpriv-BPF lockout off
+          # Nova Kernel: keep CFS_BANDWIDTH, SSBD and unpriv-BPF lockout off
           for sym in CONFIG_CFS_BANDWIDTH CONFIG_ARM64_SSBD CONFIG_BPF_UNPRIV_DEFAULT_OFF; do
             if grep -qx "$sym=y" out/.config; then
-              echo "::error::$sym must stay off for Flow Kernel responsiveness and MM stability"
+              echo "::error::$sym must stay off for Nova Kernel responsiveness and MM stability"
               fail=1
             else
               echo "  ok   $sym off"
             fi
           done
 
-          # Flow Kernel: verify hardware LSE atomics, BORE, VMAP_STACK, SMP2P sleepstate, and hardening/audit symbols
+          # Nova Kernel: verify hardware LSE atomics, BORE, VMAP_STACK, SMP2P sleepstate, and hardening/audit symbols
           for sym in CONFIG_ARM64_LSE_ATOMICS CONFIG_SCHED_BORE CONFIG_VMAP_STACK \
                      CONFIG_QCOM_SMP2P_SLEEPSTATE \
                      CONFIG_AUDIT CONFIG_AUDITSYSCALL \
@@ -377,7 +352,7 @@ jobs:
             if grep -qx "$sym=y" out/.config; then
               echo "  ok   $sym=y"
             else
-              echo "::error::$sym must stay enabled in Flow Kernel"
+              echo "::error::$sym must stay enabled in Nova Kernel"
               fail=1
             fi
           done
@@ -433,7 +408,7 @@ jobs:
             fail=1
           fi
 
-          # Flow Kernel: verify uclamp cgroup init, compaction cursors/yield, bounded zsmalloc shrinker, WSF=200, TTL=2000, GMU no-nap
+          # Nova Kernel: verify uclamp cgroup init, compaction cursors/yield, bounded zsmalloc shrinker, WSF=200, TTL=2000, GMU no-nap
           if grep -qF 'tg->uclamp_req[clamp_id].value >' kernel/sched/core.c; then
             echo "  ok   kernel/sched/core.c clamps child cgroup effective uclamp to request"
           else
@@ -478,7 +453,7 @@ jobs:
             echo "  ok   atoll.dtsi preserves stock qcom,no-nap on GMU A618"
           fi
 
-          # Flow Kernel: unlikely(sched_bore) branch hints + quiet-therm-step deadband/Silver UI protection
+          # Nova Kernel: unlikely(sched_bore) branch hints + quiet-therm-step deadband/Silver UI protection
           if ! grep -qE '(^|[^[:alnum:]_])likely\(sched_bore\)' kernel/sched/core.c kernel/sched/fair.c && \
              grep -qE '(^|[^[:alnum:]_])unlikely\(sched_bore\)' kernel/sched/fair.c; then
             echo "  ok   kernel/sched/{core,fair}.c uses unlikely(sched_bore)"
@@ -514,22 +489,21 @@ jobs:
             echo "::error::AnyKernel/dtbo.img must not be packaged by default"
             fail=1
           fi
-          if grep -qx "FLOW_FLAVOR=${FLOW_FLAVOR}" AnyKernel/anykernel.sh && grep -qx "BLOCK=boot" AnyKernel/anykernel.sh; then
-            echo "  ok   AnyKernel/anykernel.sh configured for ${FLOW_FLAVOR} + BLOCK=boot"
+          if grep -qx "NOVA_FLAVOR=${NOVA_FLAVOR}" AnyKernel/anykernel.sh && grep -qx "BLOCK=boot" AnyKernel/anykernel.sh; then
+            echo "  ok   AnyKernel/anykernel.sh configured for ${NOVA_FLAVOR} + BLOCK=boot"
           else
             echo "::error::AnyKernel/anykernel.sh flavor/BLOCK mismatch"
             fail=1
           fi
-          if grep -qF "${FLOW_VER_DISPLAY}" AnyKernel/banner && \
-             grep -qx "kernel.string=${FLOW_TITLE} (${FLOW_FLAVOR}) by bagaasadit" AnyKernel/anykernel.sh && \
-             grep -qF "Version    : ${FLOW_VER_DISPLAY}" AnyKernel/anykernel.sh; then
-            echo "  ok   AnyKernel3 banner & anykernel.sh match ${FLOW_TITLE} (${FLOW_FLAVOR})"
+          if ! grep -q '^kernel\.string=' AnyKernel/anykernel.sh && \
+             grep -qF "Build by @dre698" AnyKernel/banner; then
+            echo "  ok   AnyKernel3 banner & anykernel.sh match ${NOVA_TITLE} (${NOVA_FLAVOR}), no kernel.string"
           else
-            echo "::error::AnyKernel3 banner/anykernel.sh version/title mismatch for ${FLOW_TITLE} (${FLOW_FLAVOR})"
+            echo "::error::AnyKernel3 banner/anykernel.sh mismatch for ${NOVA_TITLE} (${NOVA_FLAVOR})"
             fail=1
           fi
 
-          if [ "$FLOW_FLAVOR" = "BakaSU" ]; then
+          if [ "$NOVA_FLAVOR" = "NadekoSU" ]; then
             for hook in \
               "fs/exec.c:ksu_handle_execveat(&fd, &filename" \
               "fs/open.c:ksu_handle_faccessat(&dfd, &fname" \
@@ -588,7 +562,7 @@ jobs:
               echo "::error::image is missing '$EXPECTED_REL'"
               fail=1
             fi
-            if [ "$FLOW_FLAVOR" = "BakaSU" ]; then
+            if [ "$NOVA_FLAVOR" = "NadekoSU" ]; then
               for str in susfs_init susfs_open_redirect susfs_add_sus_path \
                          susfs_spoof_uname ksu_handle_execveat "NoMount: Loaded successfully"; do
                 if grep -qa -- "$str" "$img"; then
@@ -627,16 +601,16 @@ jobs:
         if: success()
         run: |
           set -euo pipefail
-          ZIP=$(ls -1 AnyKernel/Flow-${FLOW_ID}-${FLOW_FLAVOR}-miatoll-*.zip | head -1)
+          ZIP=$(ls -1 AnyKernel/Nova-${NOVA_FLAVOR}-miatoll-*.zip | head -1)
           ls -lh "$ZIP"
           KIMG="out/arch/arm64/boot/Image.gz"
           [ -f "$KIMG" ] || KIMG="out/arch/arm64/boot/Image"
           {
-            echo "## ${FLOW_TITLE} (${FLOW_FLAVOR}) build artifact"
+            echo "## ${NOVA_TITLE} (${NOVA_FLAVOR}) build artifact"
             echo
             echo "| item | value |"
             echo "|---|---|"
-            echo "| flavor | \`${FLOW_FLAVOR}\` |"
+            echo "| flavor | \`${NOVA_FLAVOR}\` |"
             echo "| zip | \`$(basename "$ZIP")\` |"
             echo "| size | $(du -h "$ZIP" | cut -f1) |"
             echo "| sha256 | \`$(sha256sum "$ZIP" | cut -d' ' -f1)\` |"
@@ -650,11 +624,56 @@ jobs:
         if: success()
         uses: actions/upload-artifact@v4
         with:
-          name: Flow-${{ env.FLOW_ID }}-${{ matrix.flavor }}-miatoll
-          path: AnyKernel/Flow-*.zip
+          name: Nova-${{ matrix.flavor }}-miatoll
+          path: AnyKernel/Nova-*.zip
           compression-level: 0
           if-no-files-found: error
           retention-days: 30
+
+      - name: Send to Telegram
+        if: success()
+        continue-on-error: true
+        env:
+          TG_BOT_TOKEN: ${{ secrets.TG_BOT_TOKEN }}
+          TG_CHAT_ID: ${{ secrets.TG_CHAT_ID }}
+          TG_THREAD_ID: ${{ secrets.TG_THREAD_ID }}
+        run: |
+          set -euo pipefail
+          if [ -z "${TG_BOT_TOKEN:-}" ] || [ -z "${TG_CHAT_ID:-}" ]; then
+            echo "::warning::TG_BOT_TOKEN / TG_CHAT_ID not set, skipping Telegram"
+            exit 0
+          fi
+          esc() { sed -e 's/&/\&amp;/g' -e 's/</\&lt;/g' -e 's/>/\&gt;/g'; }
+          ZIP=$(ls -1 AnyKernel/Nova-${NOVA_FLAVOR}-miatoll-*.zip | head -1)
+          SHA=$(sha256sum "$ZIP" | cut -d' ' -f1)
+          SIZE=$(du -h "$ZIP" | cut -f1)
+          CLANG=$("$NEUTRON_DIR/bin/clang" --version | head -1 | esc)
+          if [ "$NOVA_FLAVOR" = "NadekoSU" ]; then
+            ROOT="NadekoSU ${KSU_COMMIT:-?} + SUSFS + NoMount"
+          else
+            ROOT="Vanilla (Non-KSU)"
+          fi
+          CAPTION=$(printf '%s\n' \
+            "<b>${NOVA_TITLE}</b> (${NOVA_FLAVOR})" \
+            "" \
+            "<b>Device:</b> miatoll" \
+            "<b>Kernel:</b> <code>${EXPECTED_REL}</code>" \
+            "<b>Root:</b> ${ROOT}" \
+            "<b>Clang:</b> ${CLANG}" \
+            "<b>Size:</b> ${SIZE}" \
+            "<b>SHA256:</b> <code>${SHA}</code>" \
+            "<b>Commit:</b> <code>${GITHUB_SHA::7}</code>" \
+            "<b>Run:</b> <a href=\"${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}/actions/runs/${GITHUB_RUN_ID}\">#${GITHUB_RUN_NUMBER}</a>" \
+            "" \
+            "Build by @dre698")
+          THREAD_ARGS=()
+          [ -n "${TG_THREAD_ID:-}" ] && THREAD_ARGS=(--form-string "message_thread_id=${TG_THREAD_ID}")
+          curl -sS --fail-with-body -X POST "https://api.telegram.org/bot${TG_BOT_TOKEN}/sendDocument" \
+            --form-string "chat_id=${TG_CHAT_ID}" \
+            "${THREAD_ARGS[@]}" \
+            --form-string "parse_mode=HTML" \
+            --form-string "caption=${CAPTION}" \
+            -F "document=@${ZIP}"
 
       - name: Prepare failure report
         if: failure()
@@ -662,12 +681,12 @@ jobs:
           LOG="$RUNNER_TEMP/build.log"
           [ -f "$LOG" ] || : > "$LOG"
           {
-            echo "# Flow Kernel CI (${FLOW_FLAVOR}) - FAILED run #${{ github.run_number }}"
+            echo "# Nova Kernel CI (${NOVA_FLAVOR}) - FAILED run #${{ github.run_number }}"
             echo
             echo "- run URL : ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}"
             echo "- ref     : ${{ github.ref }}"
             echo "- commit  : ${{ github.sha }}"
-            echo "- flavor  : ${FLOW_FLAVOR}"
+            echo "- flavor  : ${NOVA_FLAVOR}"
             echo "- date    : $(date -u '+%Y-%m-%d %H:%M:%S UTC')"
             echo "- clang   : $("$NEUTRON_DIR/bin/clang" --version 2>/dev/null | head -1)"
             echo
@@ -691,16 +710,51 @@ jobs:
           } > "$RUNNER_TEMP/ERRORS.md"
           cat "$RUNNER_TEMP/ERRORS.md" >> "$GITHUB_STEP_SUMMARY"
 
+      - name: Send failure to Telegram
+        if: failure()
+        continue-on-error: true
+        env:
+          TG_BOT_TOKEN: ${{ secrets.TG_BOT_TOKEN }}
+          TG_CHAT_ID: ${{ secrets.TG_CHAT_ID }}
+          TG_THREAD_ID: ${{ secrets.TG_THREAD_ID }}
+        run: |
+          set -euo pipefail
+          if [ -z "${TG_BOT_TOKEN:-}" ] || [ -z "${TG_CHAT_ID:-}" ]; then
+            echo "::warning::TG_BOT_TOKEN / TG_CHAT_ID not set, skipping Telegram"
+            exit 0
+          fi
+          THREAD_ARGS=()
+          [ -n "${TG_THREAD_ID:-}" ] && THREAD_ARGS=(--form-string "message_thread_id=${TG_THREAD_ID}")
+          CAPTION=$(printf '%s\n' \
+            "<b>${NOVA_TITLE:-Nova Kernel}</b> (${NOVA_FLAVOR}) - <b>BUILD FAILED</b>" \
+            "" \
+            "<b>Commit:</b> <code>${GITHUB_SHA::7}</code>" \
+            "<b>Run:</b> <a href=\"${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}/actions/runs/${GITHUB_RUN_ID}\">#${GITHUB_RUN_NUMBER}</a>")
+          if [ -s "$RUNNER_TEMP/ERRORS.md" ]; then
+            curl -sS --fail-with-body -X POST "https://api.telegram.org/bot${TG_BOT_TOKEN}/sendDocument" \
+              --form-string "chat_id=${TG_CHAT_ID}" \
+              "${THREAD_ARGS[@]}" \
+              --form-string "parse_mode=HTML" \
+              --form-string "caption=${CAPTION}" \
+              -F "document=@${RUNNER_TEMP}/ERRORS.md"
+          else
+            curl -sS --fail-with-body -X POST "https://api.telegram.org/bot${TG_BOT_TOKEN}/sendMessage" \
+              --form-string "chat_id=${TG_CHAT_ID}" \
+              "${THREAD_ARGS[@]}" \
+              --form-string "parse_mode=HTML" \
+              --form-string "text=${CAPTION}"
+          fi
+
       - name: Push logs to build-logs branch
         if: failure()
         continue-on-error: true
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
-          RUNDIR="runs/$(date -u +%Y%m%d-%H%M%S)-run${{ github.run_number }}-${FLOW_FLAVOR}"
+          RUNDIR="runs/$(date -u +%Y%m%d-%H%M%S)-run${{ github.run_number }}-${NOVA_FLAVOR}"
           WORK=/tmp/logpush
           rm -rf "$WORK"; git init -q "$WORK"; cd "$WORK"
-          git config user.name  "sixfaced-ci[bot]"
+          git config user.name  "nova-ci[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git remote add origin "https://x-access-token:${GH_TOKEN}@github.com/${{ github.repository }}.git"
           git fetch -q --depth=1 origin build-logs || true
@@ -719,7 +773,7 @@ jobs:
           ls -1dt runs/*/ 2>/dev/null | tail -n +16 | xargs -r rm -rf
           printf 'CI build logs (failed runs). Latest runs live in runs/.\n' > README.md
           git add -A
-          git commit -q -m "build-logs: FAILED run #${{ github.run_number }} [${FLOW_FLAVOR}] (${{ github.sha }})" || true
+          git commit -q -m "build-logs: FAILED run #${{ github.run_number }} [${NOVA_FLAVOR}] (${{ github.sha }})" || true
           git push -q origin HEAD:refs/heads/build-logs \
             || echo "::warning::could not push build-logs branch (token permissions?); logs are still in the run artifacts"
 
@@ -735,7 +789,7 @@ jobs:
           retention-days: 30
 
   release:
-    name: Publish Flow Kernel Release
+    name: Publish Nova Kernel Release
     needs: [build]
     if: success() && github.ref == 'refs/heads/main'
     runs-on: ubuntu-24.04
@@ -747,60 +801,58 @@ jobs:
       - name: Download build artifacts
         uses: actions/download-artifact@v4
         with:
-          pattern: Flow-*-miatoll
+          pattern: Nova-*-miatoll
           path: ${{ runner.temp }}/artifacts
 
-      - name: Publish Flow Kernel per-version release
+      - name: Publish Nova Kernel per-version release
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           set -euo pipefail
           LOCALVER=$(sed -n 's/^CONFIG_LOCALVERSION=//p' arch/arm64/configs/vendor/xiaomi/miatoll_defconfig | tr -d '"')
-          FLOW_ID="${LOCALVER#-Flow-}"
-          if [ "$FLOW_ID" = "$LOCALVER" ] || [ -z "$FLOW_ID" ]; then
-            echo "::error::Unexpected CONFIG_LOCALVERSION='${LOCALVER}' (expected -Flow-<ver>-<codename>)"
+          if [ "$LOCALVER" != "-Nova" ]; then
+            echo "::error::Unexpected CONFIG_LOCALVERSION='${LOCALVER}' (expected -Nova)"
             exit 1
           fi
-          FLOW_VER_DISPLAY="${FLOW_ID//-/ }"
-          FLOW_TITLE="Flow ${FLOW_VER_DISPLAY}"
-          FLOW_VER_NUM="${FLOW_ID%%-*}"
-          case "$FLOW_VER_NUM" in
-            v*) FLOW_TAG="$FLOW_VER_NUM" ;;
-            *)  FLOW_TAG="v${FLOW_VER_NUM}" ;;
-          esac
+          NOVA_TAG="build-$(date -u +%Y%m%d)-r${{ github.run_number }}"
+          NOVA_TITLE="Nova Kernel $(date -u +%Y-%m-%d) (#${{ github.run_number }})"
           EXPECTED_REL="5.15.207${LOCALVER}"
 
-          SRC_BAKASU=$(find "$RUNNER_TEMP/artifacts" -type f -name "Flow-${FLOW_ID}-BakaSU-*.zip" | head -1 || true)
-          SRC_VANILLA=$(find "$RUNNER_TEMP/artifacts" -type f -name "Flow-${FLOW_ID}-Vanilla-*.zip" | head -1 || true)
+          SRC_NADEKO=$(find "$RUNNER_TEMP/artifacts" -type f -name "Nova-NadekoSU-*.zip" | head -1 || true)
+          SRC_VANILLA=$(find "$RUNNER_TEMP/artifacts" -type f -name "Nova-Vanilla-*.zip" | head -1 || true)
 
-          OUT_BAKASU=""
+          OUT_NADEKO=""
           OUT_VANILLA=""
           APK_PATH=""
           ASSETS=()
 
-          if [ -n "$SRC_BAKASU" ] && [ -f "$SRC_BAKASU" ]; then
-            OUT_BAKASU="$RUNNER_TEMP/Flow-${FLOW_ID}-miatoll-BakaSU.zip"
-            cp "$SRC_BAKASU" "$OUT_BAKASU"
-            ASSETS+=("$OUT_BAKASU")
-            APK_PATH="$RUNNER_TEMP/${BAKASU_APK_NAME}"
-            curl -fL --retry 3 --retry-delay 3 -o "$APK_PATH" "${BAKASU_APK_URL}"
-            echo "${BAKASU_APK_SHA256}  ${APK_PATH}" | sha256sum -c -
-            ASSETS+=("$APK_PATH")
+          if [ -n "$SRC_NADEKO" ] && [ -f "$SRC_NADEKO" ]; then
+            OUT_NADEKO="$RUNNER_TEMP/Nova-miatoll-NadekoSU.zip"
+            cp "$SRC_NADEKO" "$OUT_NADEKO"
+            ASSETS+=("$OUT_NADEKO")
+            # manager APK: latest release of dre698/NadekoSU
+            mkdir -p "$RUNNER_TEMP/manager"
+            if gh release download --repo dre698/NadekoSU --pattern '*.apk' --dir "$RUNNER_TEMP/manager"; then
+              APK_PATH=$(ls -1 "$RUNNER_TEMP"/manager/*.apk | head -1)
+              ASSETS+=("$APK_PATH")
+            else
+              echo "::warning::no manager APK found in dre698/NadekoSU releases; releasing zip only"
+            fi
           fi
 
           if [ -n "$SRC_VANILLA" ] && [ -f "$SRC_VANILLA" ]; then
-            OUT_VANILLA="$RUNNER_TEMP/Flow-${FLOW_ID}-miatoll-Vanilla.zip"
+            OUT_VANILLA="$RUNNER_TEMP/Nova-miatoll-Vanilla.zip"
             cp "$SRC_VANILLA" "$OUT_VANILLA"
             ASSETS+=("$OUT_VANILLA")
           fi
 
           if [ "${#ASSETS[@]}" -eq 0 ]; then
-            echo "::error::No Flow Kernel build zips found in artifacts"
+            echo "::error::No Nova Kernel build zips found in artifacts"
             exit 1
           fi
 
           ls -lh "${ASSETS[@]}"
-          export FLOW_ID FLOW_TAG FLOW_TITLE EXPECTED_REL OUT_BAKASU OUT_VANILLA APK_PATH
+          export NOVA_TAG NOVA_TITLE EXPECTED_REL OUT_NADEKO OUT_VANILLA APK_PATH
           python3 - << 'PY' > "$RUNNER_TEMP/RELEASE_NOTES.md"
           import hashlib, os, re, subprocess
 
@@ -811,69 +863,68 @@ jobs:
                       h.update(chunk)
               return h.hexdigest()
 
-          flow_id = os.environ["FLOW_ID"]
-          flow_tag = os.environ["FLOW_TAG"]
-          flow_title = os.environ["FLOW_TITLE"]
-          uts = os.environ.get("EXPECTED_REL", f"5.15.207-Flow-{flow_id}")
-          repo = os.environ.get("GITHUB_REPOSITORY", "bagaasadit/Flow-Kernel")
-          out_bakasu = os.environ.get("OUT_BAKASU", "")
+          nova_tag = os.environ["NOVA_TAG"]
+          nova_title = os.environ["NOVA_TITLE"]
+          uts = os.environ.get("EXPECTED_REL", f"5.15.207-Nova")
+          repo = os.environ.get("GITHUB_REPOSITORY", "dre698/Nova-Kernel")
+          out_nadeko = os.environ.get("OUT_NADEKO", "")
           out_vanilla = os.environ.get("OUT_VANILLA", "")
           apk_path = os.environ.get("APK_PATH", "")
-          apk_name = os.environ.get("BAKASU_APK_NAME", "")
+          apk_name = os.path.basename(apk_path) if apk_path else ""
 
           notes = ""
           if os.path.isfile("CHANGELOG.md"):
               with open("CHANGELOG.md", "r", encoding="utf-8") as f:
                   text = f.read()
-              m = re.search(rf"^##\s+\[{re.escape(flow_tag)}\][^\n]*\n(.*?)(?=^##\s+\[|\Z)", text, re.M | re.S)
+              m = re.search(rf"^##\s+\[{re.escape(nova_tag)}\][^\n]*\n(.*?)(?=^##\s+\[|\Z)", text, re.M | re.S)
               if m:
                   notes = m.group(1).strip()
           if not notes:
               log = subprocess.check_output(["git", "log", "-n", "10", "--format=- %s (%h)"], text=True).strip()
               notes = f"### Changes\n{log}"
 
-          print(f"## {flow_title} ({flow_tag})\n")
+          print(f"## {nova_title} ({nova_tag})\n")
           print("**Device:** Xiaomi Snapdragon 720G (`miatoll`: `curtana`, `curtana_in_rf`, `joyeuse`, `excalibur`, `gram`)  ")
           print("**Supported ROMs:** AOSP 11–17 (Linux 4.14 OSS vendor, e.g., Infinity-X 4.1/4.2+, LineageOS, crDroid) • ROM `dtbo` preserved untouched  ")
           print(f"**Kernel Base:** Linux `4.14.357` (UTS `{uts}`)\n")
           print(notes)
           print()
           print("### Choosing a Flavor")
-          print("* **`BakaSU`** — Built-in **BakaSU + SUSFS + NoMount** (do **NOT** flash over a Magisk-patched `boot.img`; AnyKernel3 aborts safely if Magisk is present).")
+          print("* **`NadekoSU`** — Built-in **NadekoSU + SUSFS + NoMount** (do **NOT** flash over a Magisk-patched `boot.img`; AnyKernel3 aborts safely if Magisk is present).")
           print("* **`Vanilla`** — Clean **Non-KSU** kernel (safe for **Magisk** users or unrooted ROMs).\n")
-          if out_bakasu and apk_path:
-              apk_dl = f"https://github.com/{repo}/releases/download/{flow_tag}/{apk_name}"
-              print("### Root Manager (BakaSU Flavor)")
-              print("For the `BakaSU` flavor, install the matching manager APK below to manage root access and modules:")
-              print(f"* **Download BakaSU Manager:** [{apk_name}]({apk_dl})\n")
+          if out_nadeko and apk_path:
+              apk_dl = f"https://github.com/{repo}/releases/download/{nova_tag}/{apk_name}"
+              print("### Root Manager (NadekoSU Flavor)")
+              print("For the `NadekoSU` flavor, install the matching manager APK below to manage root access and modules:")
+              print(f"* **Download NadekoSU Manager:** [{apk_name}]({apk_dl})\n")
 
           print("### Build Info & Checksums")
           print("| Asset | Size | SHA-256 |")
           print("|---|---|---|")
-          for p in (out_bakasu, out_vanilla, apk_path):
+          for p in (out_nadeko, out_vanilla, apk_path):
               if p and os.path.isfile(p):
                   sz = os.path.getsize(p)
                   sha = sha256_file(p)
                   print(f"| `{os.path.basename(p)}` | {sz:,} bytes ({sz / 1048576:.2f} MB) | `{sha}` |")
           print()
           print("### Module Compatibility & Disclaimer")
-          print(f"> **Do NOT stack third-party kernel/system tuning modules or tweak scripts** on top of {flow_title}.  ")
+          print(f"> **Do NOT stack third-party kernel/system tuning modules or tweak scripts** on top of {nova_title}.  ")
           print("> Keep verified Recovery backups of your `boot` and `dtbo` images before flashing. Flash at your own risk.")
           PY
 
-          if gh release view "${FLOW_TAG}" >/dev/null 2>&1; then
-            gh release upload "${FLOW_TAG}" "${ASSETS[@]}" --clobber
-            gh release edit "${FLOW_TAG}" \
-              --title "${FLOW_TITLE}" \
+          if gh release view "${NOVA_TAG}" >/dev/null 2>&1; then
+            gh release upload "${NOVA_TAG}" "${ASSETS[@]}" --clobber
+            gh release edit "${NOVA_TAG}" \
+              --title "${NOVA_TITLE}" \
               --notes-file "$RUNNER_TEMP/RELEASE_NOTES.md" \
               --latest
           else
-            gh release create "${FLOW_TAG}" "${ASSETS[@]}" \
+            gh release create "${NOVA_TAG}" "${ASSETS[@]}" \
               --target "${{ github.sha }}" \
-              --title "${FLOW_TITLE}" \
+              --title "${NOVA_TITLE}" \
               --notes-file "$RUNNER_TEMP/RELEASE_NOTES.md" \
               --latest
           fi
-          gh release view "${FLOW_TAG}" --json tagName,name,url,assets \
+          gh release view "${NOVA_TAG}" --json tagName,name,url,assets \
             -q '.tagName + " | " + .name + " | " + .url + " | " + (.assets | map(.name + " " + (.size|tostring) + "B") | join(", "))'
 

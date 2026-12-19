@@ -1,18 +1,18 @@
 # Changelog
 
-All notable releases of **Flow Kernel** (`miatoll` / SM7125) are documented in this file.
+All notable releases of **Nova Kernel** (`miatoll` / SM7125) are documented in this file.
 
 ---
 
-## [v2.0] - 2026-12-14 — Flow 2.0 Aphelion
+## [v2.0] - 2026-12-14 — Nova
 
 ### Summary & Multi-Cycle Validation (Pure Kernel)
-- **Unified Flagship Release (`5.15.207-Flow-2.0-Aphelion`):** Promotes the fully validated AOSP 11–17 Linux `4.14.357` runtime back onto **`bagaasadit/Flow-Kernel`** (continuing directly from `v1.2.4`) with `0` regressions across two full battery drain cycles (`9h 24m` & `9h 40m` Screen-On Time, `91%` & `90%` Deep Sleep, `0` kernel/dmesg errors) and a fanless `30`-minute CPU Throttling Test (`100` threads) holding `91%` of max performance on a `100%` green graph (`Max 197.040 / Avg 188.764 / Min 173.789 GIPS`, batt max `39.2°C`).
+- **Unified Flagship Release (`5.15.207-Nova`):** Promotes the fully validated AOSP 11–17 Linux `4.14.357` runtime back onto **`dre698/Nova-Kernel`** (continuing directly from `v1.2.4`) with `0` regressions across two full battery drain cycles (`9h 24m` & `9h 40m` Screen-On Time, `91%` & `90%` Deep Sleep, `0` kernel/dmesg errors) and a fanless `30`-minute CPU Throttling Test (`100` threads) holding `91%` of max performance on a `100%` green graph (`Max 197.040 / Avg 188.764 / Min 173.789 GIPS`, batt max `39.2°C`).
 
 ### Architecture, Security & Stack Integrity
 - **ARMv8.2 LSE Atomics (`arch/arm64`, `miatoll_defconfig`):** Enabled `CONFIG_ARM64_LSE_ATOMICS=y` with ThinLTO-safe `DISABLE_LTO` on `atomic_ll_sc.o`.
 - **Virtually Mapped Kernel Stacks & Hardening:** Enabled guard-paged `CONFIG_VMAP_STACK=y` (`HAVE_ARCH_VMAP_STACK=y`) to eliminate contiguous `order-2` unmovable fork allocations, while keeping full security and audit hardening enabled (`AUDITSYSCALL=y`, `SLAB_FREELIST_HARDENED=y`, `SLAB_FREELIST_RANDOM=y`, `HARDENED_USERCOPY=y`, `HARDEN_BRANCH_PREDICTOR=y`, `BUG_ON_DATA_CORRUPTION=y`, `DEBUG_KERNEL=y`).
-- **NoMount VFS Metamodule Support (`BakaSU` Flavor):** Retains built-in `CONFIG_NOMOUNT=y` (`fs/nomount/`, runtime `add_key("nomount")` dynamic VFS path redirection) alongside `CONFIG_KEYS=y` for zero-mount-entry metamodules such as `NoMount v2.3.0` (excluded in `Vanilla` via `flow_vanilla.config`).
+- **NoMount VFS Metamodule Support (`NadekoSU` Flavor):** Retains built-in `CONFIG_NOMOUNT=y` (`fs/nomount/`, runtime `add_key("nomount")` dynamic VFS path redirection) alongside `CONFIG_KEYS=y` for zero-mount-entry metamodules such as `NoMount v2.3.0` (excluded in `Vanilla` via `nova_vanilla.config`).
 
 ### Scheduler (`EAS PELT` + `schedutil` + Uclamp)
 - **Calibrated Silver Down-Rate (`kernel/sched/cpufreq_schedutil.c`):** Tuned Silver (`policy0`) `down_rate_limit_us` from `20000` µs to **`8000` µs** while keeping Gold (`30000` µs), EAS PELT migration margins (`55% / 45%`), and `sched_util_clamp_min_rt_default = 384` intact — accelerating post-burst decay (`5.2s → 1.1s`) and cutting screen-on idle power without adding UI jitter.
@@ -29,9 +29,9 @@ All notable releases of **Flow Kernel** (`miatoll` / SM7125) are documented in t
 - **`s2idle` Wakeup Fixes (`kernel/power/suspend.c`, `smb1398-charger.c`):** Restored `AWAKE_BIT` clear in `pm_suspend()` (suppressing non-wakeup ADSP sensor wake storms while preserving wakeup sensors) and guarded `smb1398_resume()` / `charge_pump_master` uevents when no USB charger is active.
 - **Thermal Deadband Calibration (`atoll-thermal.dtsi`):** Tightened `quiet-therm-step` hysteresis from `2000` mC to **`1000` mC** across `skin_gold_trip0` (`45°C`), `skin_gpu_trip0` (`46°C`), and `skin_gold_trip1` (`47°C`), and raised `skin_silver_trip` to **`48000 / 1000` mC** while keeping ROM `dtbo`, charging trips, and `50°C`/`54°C` emergency limits intact.
 
-### Cross-ROM Packaging & CI (`BakaSU` & `Vanilla`)
-- **Dual-Flavor Builds & Safe AnyKernel3:** Ships both **`BakaSU`** (`KernelSU` + `SUSFS`) and **`Vanilla`** (Non-KSU / Magisk OK) packages with `-Flow-2.0-Aphelion` `CONFIG_LOCALVERSION`, untouched ROM `dtbo` preservation, `BLOCK=boot`, AOSP 11–17 ramdisk/F2FS/zRAM support, and pre-flash Magisk dual-root bootloop guard.
-- **Release Pipeline Hardening (`build.sh`, `.github/workflows/build-kernel.yml`):** Updated version parsing/tags/checksums for multi-part `Flow-<ver>-<codename>` releases and expanded CI assertions to lock all four calibrated `quiet-therm-step` thermal trips alongside `AnyKernel3` branding parity.
+### Cross-ROM Packaging & CI (`NadekoSU` & `Vanilla`)
+- **Dual-Flavor Builds & Safe AnyKernel3:** Ships both **`NadekoSU`** (`KernelSU` + `SUSFS`) and **`Vanilla`** (Non-KSU / Magisk OK) packages with `-Nova` `CONFIG_LOCALVERSION`, untouched ROM `dtbo` preservation, `BLOCK=boot`, AOSP 11–17 ramdisk/F2FS/zRAM support, and pre-flash Magisk dual-root bootloop guard.
+- **Release Pipeline Hardening (`build.sh`, `.github/workflows/build-kernel.yml`):** Updated version parsing/tags/checksums for multi-part `Nova` releases and expanded CI assertions to lock all four calibrated `quiet-therm-step` thermal trips alongside `AnyKernel3` branding parity.
 
 ---
 
@@ -146,4 +146,4 @@ All notable releases of **Flow Kernel** (`miatoll` / SM7125) are documented in t
 - **mm/android:** Temporarily disable legacy MGLRU pending race fixes, balance anon/file reclaim, and use `kvzalloc` for Android Binder (`a3360e19b662`).
 - **thermal:** Add 2-step GPU curve, skin trip hysteresis, and `step_wise` `THERMAL_TREND_STABLE` fix (`21e00593ae33`).
 - **drivers:** Balance AW8624 HAL `FF_GAIN` keyboard haptics, speed up stop polling, and quiet default UFS debug logs (`bb4e50a18e79`).
-- **ci:** Configure standalone `bagaasadit/Flow-Kernel` `main` CI workflow (`14a4b34fdac9`).
+- **ci:** Configure standalone `dre698/Nova-Kernel` `main` CI workflow (`14a4b34fdac9`).

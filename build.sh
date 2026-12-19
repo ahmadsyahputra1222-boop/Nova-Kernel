@@ -10,16 +10,16 @@ export LC_ALL=C
 TANGGAL=$(date +"%Y%m%d-%H")
 export ARCH=arm64
 export KBUILD_BUILD_HOST=android-build
-export KBUILD_BUILD_USER="bagaasadit"
-FLOW_FLAVOR="${FLOW_FLAVOR:-BakaSU}"
-case "$FLOW_FLAVOR" in
-    BakaSU|Vanilla) ;;
+export KBUILD_BUILD_USER="dre698"
+NOVA_FLAVOR="${NOVA_FLAVOR:-NadekoSU}"
+case "$NOVA_FLAVOR" in
+    NadekoSU|Vanilla) ;;
     *)
-        echo "ERROR: unsupported FLOW_FLAVOR='$FLOW_FLAVOR' (expected BakaSU or Vanilla)" >&2
+        echo "ERROR: unsupported NOVA_FLAVOR='$NOVA_FLAVOR' (expected NadekoSU or Vanilla)" >&2
         exit 1
         ;;
 esac
-echo "Building Flow Kernel flavor: $FLOW_FLAVOR"
+echo "Building Nova Kernel flavor: $NOVA_FLAVOR"
 
 # ---------------------------------------------------------------------------
 # Host prerequisites. Check them here, before anything is downloaded, so a
@@ -162,33 +162,31 @@ fi
 rm -rf AnyKernel
 
 # ---------------------------------------------------------------------------
-# BakaSU driver. drivers/kernelsu is a symlink to ../KernelSU/kernel, so the
+# NadekoSU driver. drivers/kernelsu is a symlink to ../KernelSU/kernel, so the
 # driver source is not vendored in this tree. It is cloned here because
-# BakaSU's Kbuild derives KSU_VERSION from `git rev-list --count HEAD` and
-# errors out when ../.git is missing, so a plain copy or a shallow clone will
-# not do: --filter=blob:none keeps the full commit history without the blobs.
+# NadekoSU's Kbuild derives KSU_VERSION from `git rev-list --count HEAD`, so a
+# plain copy or a shallow clone gives a wrong version: --filter=blob:none keeps
+# the full commit history without the blobs.
 # ---------------------------------------------------------------------------
-KSU_REPO="${KSU_REPO:-https://github.com/Baka-SU/BakaSU}"
-KSU_REF="${KSU_REF:-548d1dda060ca198823d8808804d01f5209ef4a9}"
+KSU_REPO="${KSU_REPO:-https://github.com/dre698/NadekoSU}"
+KSU_BRANCH="${KSU_BRANCH:-main}"
 if [ ! -e KernelSU/.git ]; then
     rm -rf KernelSU
-    git clone --filter=blob:none "$KSU_REPO" KernelSU || { echo " Failed to clone $KSU_REPO"; exit 1; }
+    git clone --filter=blob:none --branch "$KSU_BRANCH" "$KSU_REPO" KernelSU || { echo " Failed to clone $KSU_REPO"; exit 1; }
 fi
-# CI checks out its own BakaSU pin before calling this script. Re-align to
-# $KSU_REF here so both entry points compile the same driver; otherwise the
-# build silently uses the workflow pin and disagrees with the local default.
-if [ "$(git -C KernelSU rev-parse HEAD)" != "$(git -C KernelSU rev-parse "$KSU_REF^{commit}" 2>/dev/null)" ]; then
-    git -C KernelSU checkout -q "$KSU_REF" || { echo " Failed to check out BakaSU $KSU_REF (shallow clone? rm -rf KernelSU)"; exit 1; }
+# Optional pin: set KSU_REF to a commit/tag to build a fixed NadekoSU revision.
+if [ -n "${KSU_REF:-}" ]; then
+    git -C KernelSU checkout -q "$KSU_REF" || { echo " Failed to check out NadekoSU $KSU_REF (shallow clone? rm -rf KernelSU)"; exit 1; }
 fi
 if [ ! -e drivers/kernelsu/Kbuild ]; then
     echo "ERROR: drivers/kernelsu is not a usable symlink to ../KernelSU/kernel." >&2
     echo "       Check this tree out on a filesystem with symlink support." >&2
     exit 1
 fi
-echo "BakaSU: $(git -C KernelSU log -1 --format='%h %s') ($(git -C KernelSU rev-list --count HEAD) commits)"
+echo "NadekoSU: $(git -C KernelSU log -1 --format='%h %s') ($(git -C KernelSU rev-list --count HEAD) commits)"
 
-if [ "$FLOW_FLAVOR" = "Vanilla" ]; then
-    make O=out ARCH=arm64 vendor/xiaomi/miatoll_defconfig vendor/xiaomi/flow_vanilla.config || { echo " Failed to generate Vanilla .config"; exit 1; }
+if [ "$NOVA_FLAVOR" = "Vanilla" ]; then
+    make O=out ARCH=arm64 vendor/xiaomi/miatoll_defconfig vendor/xiaomi/nova_vanilla.config || { echo " Failed to generate Vanilla .config"; exit 1; }
 else
     make O=out ARCH=arm64 vendor/xiaomi/miatoll_defconfig || { echo " Failed to generate .config"; exit 1; }
 fi
@@ -252,25 +250,19 @@ echo " Failed To Compile DTB (missing cust-atoll-ab.dtb / dtb.img)"
 exit 1
 fi
 
-echo -e " Kernel Compile Successful ($FLOW_FLAVOR -> $kdest)"
+echo -e " Kernel Compile Successful ($NOVA_FLAVOR -> $kdest)"
 LOCALVER=$(sed -n 's/^CONFIG_LOCALVERSION=//p' arch/arm64/configs/vendor/xiaomi/miatoll_defconfig | tr -d '"')
-FLOW_ID="${LOCALVER#-Flow-}"
-if [ "$FLOW_ID" = "$LOCALVER" ] || [ -z "$FLOW_ID" ]; then
-echo "ERROR: unexpected CONFIG_LOCALVERSION='$LOCALVER' (expected -Flow-<ver>-<codename>)" >&2
+if [ "$LOCALVER" != "-Nova" ]; then
+echo "ERROR: unexpected CONFIG_LOCALVERSION='$LOCALVER' (expected -Nova)" >&2
 exit 1
 fi
-FLOW_VER_DISPLAY="${FLOW_ID//-/ }"
-FLOW_TITLE="Flow ${FLOW_VER_DISPLAY}"
 rm -rf AnyKernel
 cp -a AnyKernel3 AnyKernel
-sed -i -E "s|^([[:space:]]*).*[[:space:]]+•([[:space:]]+miatoll)|     ${FLOW_VER_DISPLAY}  •\2|" AnyKernel/banner
-sed -i -E "s|^kernel\.string=.*|kernel.string=${FLOW_TITLE} (${FLOW_FLAVOR}) by bagaasadit|" AnyKernel/anykernel.sh
-sed -i -E "s|^FLOW_FLAVOR=.*|FLOW_FLAVOR=${FLOW_FLAVOR}|" AnyKernel/anykernel.sh
-sed -i -E "s|(Version[[:space:]]*:[[:space:]]*)[^\"]+(\"?;?)|\1${FLOW_VER_DISPLAY}\2|" AnyKernel/anykernel.sh
-if [ "$FLOW_FLAVOR" = "Vanilla" ]; then
+sed -i -E "s|^NOVA_FLAVOR=.*|NOVA_FLAVOR=${NOVA_FLAVOR}|" AnyKernel/anykernel.sh
+if [ "$NOVA_FLAVOR" = "Vanilla" ]; then
 ROOT_DESC="Vanilla (Non-KSU / Magisk OK)"
 else
-ROOT_DESC="BakaSU + SUSFS"
+ROOT_DESC="NadekoSU + SUSFS"
 fi
 sed -i -E "s|(Root[[:space:]]*:[[:space:]]*)[^\"]+(\"?;?)|\1${ROOT_DESC}\2|" AnyKernel/anykernel.sh
 cp "$kimage" "AnyKernel/${kdest}"
@@ -279,7 +271,7 @@ if [ "${PACK_DTBO:-0}" = "1" ]; then
 cp out/arch/arm64/boot/dtbo.img AnyKernel/dtbo.img
 fi
 cd AnyKernel
-zip -r9 "Flow-${FLOW_ID}-${FLOW_FLAVOR}-miatoll-${TANGGAL}.zip" *
+zip -r9 "Nova-${NOVA_FLAVOR}-miatoll-${TANGGAL}.zip" *
 cd ../
 }
 compile

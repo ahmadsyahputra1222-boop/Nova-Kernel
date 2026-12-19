@@ -4,7 +4,6 @@
 ### AnyKernel setup
 # global properties
 properties() { '
-kernel.string=Flow 2.0 Aphelion by bagaasadit
 do.devicecheck=1
 do.modules=0
 do.systemless=1
@@ -27,18 +26,17 @@ BLOCK=boot
 IS_SLOT_DEVICE=0
 RAMDISK_COMPRESSION=auto;
 PATCH_VBMETA_FLAG=auto;
-FLOW_FLAVOR=BakaSU
+NOVA_FLAVOR=NadekoSU
 
 # import functions/variables and setup patching - see for reference (DO NOT REMOVE)
 . tools/ak3-core.sh;
 
 ui_print " ";
-ui_print "  Project    : Flow Kernel";
-ui_print "  Version    : 2.0 Aphelion";
+ui_print "  Project    : Nova Kernel";
 ui_print "  Device     : miatoll (AOSP 4.14 OSS)";
 ui_print "  Kernel     : Linux 4.14.357 (5.15.207)";
-ui_print "  Root       : BakaSU + SUSFS";
-ui_print "  Maintainer : bagaasadit";
+ui_print "  Root       : NadekoSU + SUSFS";
+ui_print "  Maintainer : dre698";
 ui_print "  ─────────────────────────────────";
 ui_print " ";
 
@@ -46,20 +44,20 @@ BACKUP_OK=0
 if mountpoint -q /data; then
 	BOOT_DEV="/dev/block/bootdevice/by-name/boot";
 	[ -e "$BOOT_DEV" ] || BOOT_DEV="/dev/block/by-name/boot";
-	if [ -e "$BOOT_DEV" ] && dd if="$BOOT_DEV" of=/sdcard/backup_boot_pre_flow.img >/dev/null 2>&1; then
+	if [ -e "$BOOT_DEV" ] && dd if="$BOOT_DEV" of=/sdcard/backup_boot_pre_nova.img >/dev/null 2>&1; then
 		BACKUP_OK=1;
 		if [ -f "$AKHOME/dtbo.img" ]; then
 			DTBO_DEV="/dev/block/bootdevice/by-name/dtbo";
 			[ -e "$DTBO_DEV" ] || DTBO_DEV="/dev/block/by-name/dtbo";
-			if [ ! -e "$DTBO_DEV" ] || ! dd if="$DTBO_DEV" of=/sdcard/backup_dtbo_pre_flow.img >/dev/null 2>&1; then
+			if [ ! -e "$DTBO_DEV" ] || ! dd if="$DTBO_DEV" of=/sdcard/backup_dtbo_pre_nova.img >/dev/null 2>&1; then
 				BACKUP_OK=0;
 			fi;
 		fi;
 	fi;
 	if [ "$BACKUP_OK" = "1" ]; then
-		ui_print "  • Backing up pre-Flow image .. OK";
+		ui_print "  • Backing up pre-Nova image .. OK";
 	else
-		ui_print "  [!] Pre-Flow backup failed; proceeding...";
+		ui_print "  [!] Pre-Nova backup failed; proceeding...";
 	fi;
 else
 	ui_print "  • /data not mounted; skipped /sdcard backup";
@@ -70,14 +68,14 @@ fi;
 split_boot || abort "split_boot failed";
 ui_print "  • Unpacking boot image ......... OK";
 
-if [ "$FLOW_FLAVOR" = "BakaSU" ] && [ -f "$SPLITIMG/ramdisk.cpio" ]; then
+if [ "$NOVA_FLAVOR" = "NadekoSU" ] && [ -f "$SPLITIMG/ramdisk.cpio" ]; then
 	_mb="";
 	[ -x "$BIN/magiskboot" ] && _mb="$BIN/magiskboot";
 	[ -z "$_mb" ] && command -v magiskboot >/dev/null 2>&1 && _mb="magiskboot";
 	if [ -n "$_mb" ]; then
 		"$_mb" cpio "$SPLITIMG/ramdisk.cpio" test >/dev/null 2>&1;
 		if [ $? -eq 1 ]; then
-			abort "Magisk detected in boot ramdisk! Flashing Flow Kernel BakaSU over Magisk causes a dual-root bootloop. Restore stock boot.img first, or flash Flow Kernel Vanilla (Non-KSU).";
+			abort "Magisk detected in boot ramdisk! Flashing Nova Kernel NadekoSU over Magisk causes a dual-root bootloop. Restore stock boot.img first, or flash Nova Kernel Vanilla (Non-KSU).";
 		fi;
 	fi;
 fi;
