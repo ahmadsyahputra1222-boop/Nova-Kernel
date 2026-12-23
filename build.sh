@@ -10,12 +10,12 @@ export LC_ALL=C
 TANGGAL=$(date +"%Y%m%d-%H")
 export ARCH=arm64
 export KBUILD_BUILD_HOST=android-build
-export KBUILD_BUILD_USER="dre698"
-NOVA_FLAVOR="${NOVA_FLAVOR:-NadekoSU}"
+export KBUILD_BUILD_USER="hebattkamuu"
+NOVA_FLAVOR="${NOVA_FLAVOR:-SukiSU}"
 case "$NOVA_FLAVOR" in
-    NadekoSU|Vanilla) ;;
+    SukiSU|Vanilla) ;;
     *)
-        echo "ERROR: unsupported NOVA_FLAVOR='$NOVA_FLAVOR' (expected NadekoSU or Vanilla)" >&2
+        echo "ERROR: unsupported NOVA_FLAVOR='$NOVA_FLAVOR' (expected SukiSU or Vanilla)" >&2
         exit 1
         ;;
 esac
@@ -162,35 +162,47 @@ fi
 rm -rf AnyKernel
 
 # ---------------------------------------------------------------------------
-# NadekoSU driver. drivers/kernelsu is a symlink to ../KernelSU/kernel, so the
+# SukiSU driver (non-GKI `builtin` branch). drivers/kernelsu is a symlink to ../KernelSU/kernel, so the
 # driver source is not vendored in this tree. It is cloned here because
-# NadekoSU's Kbuild derives KSU_VERSION from `git rev-list --count HEAD`, so a
+# SukiSU's Makefile derives KSU_VERSION from the commit count of `main`, so a
 # plain copy or a shallow clone gives a wrong version: --filter=blob:none keeps
 # the full commit history without the blobs.
+# KSU_REF is pinned to the revision whose UAPI (6) matches manager v3.0.0.
+# SukiSU `main` is GKI-only and does not build on this 4.14 tree.
 # ---------------------------------------------------------------------------
-KSU_REPO="${KSU_REPO:-https://github.com/dre698/NadekoSU}"
-KSU_BRANCH="${KSU_BRANCH:-main}"
+KSU_REPO="${KSU_REPO:-https://github.com/SukiSU-Nova/SukiSU-Nova}"
+KSU_BRANCH="${KSU_BRANCH:-builtin}"
+KSU_REF="${KSU_REF:-4bec532dd447e2852aa8932afa768255350c103a}"
 if [ ! -e KernelSU/.git ]; then
     rm -rf KernelSU
     git clone --filter=blob:none --branch "$KSU_BRANCH" "$KSU_REPO" KernelSU || { echo " Failed to clone $KSU_REPO"; exit 1; }
 fi
-# Optional pin: set KSU_REF to a commit/tag to build a fixed NadekoSU revision.
+# local `main` is the version-count fallback when the GitHub API is unreachable
+git -C KernelSU rev-parse -q --verify main >/dev/null || git -C KernelSU branch main origin/main
 if [ -n "${KSU_REF:-}" ]; then
-    git -C KernelSU checkout -q "$KSU_REF" || { echo " Failed to check out NadekoSU $KSU_REF (shallow clone? rm -rf KernelSU)"; exit 1; }
+    git -C KernelSU checkout -q "$KSU_REF" || { echo " Failed to check out SukiSU $KSU_REF (shallow clone? rm -rf KernelSU)"; exit 1; }
 fi
-if [ ! -e drivers/kernelsu/Kbuild ]; then
+# 4.14 fix: the driver builds KPM from 4.4 up, but its KPM code needs newer
+# kernel APIs. Skip KPM below 5.10. Safe to run again on a patched clone.
+if ! git -C KernelSU apply --reverse --check ../scripts/sukisu-4.14.diff 2>/dev/null; then
+    git -C KernelSU apply ../scripts/sukisu-4.14.diff || { echo " Failed to apply scripts/sukisu-4.14.diff"; exit 1; }
+fi
+if [ ! -e drivers/kernelsu/Makefile ]; then
     echo "ERROR: drivers/kernelsu is not a usable symlink to ../KernelSU/kernel." >&2
     echo "       Check this tree out on a filesystem with symlink support." >&2
     exit 1
 fi
-echo "NadekoSU: $(git -C KernelSU log -1 --format='%h %s') ($(git -C KernelSU rev-list --count HEAD) commits)"
+echo "SukiSU: $(git -C KernelSU log -1 --format='%h %s') ($(git -C KernelSU rev-list --count HEAD) commits)"
 
 if [ "$NOVA_FLAVOR" = "Vanilla" ]; then
     make O=out ARCH=arm64 vendor/xiaomi/miatoll_defconfig vendor/xiaomi/nova_vanilla.config || { echo " Failed to generate Vanilla .config"; exit 1; }
 else
     make O=out ARCH=arm64 vendor/xiaomi/miatoll_defconfig || { echo " Failed to generate .config"; exit 1; }
 fi
-make O=out ARCH=arm64 headers_install INSTALL_HDR_PATH="$(pwd)/out/usr" || { echo " Failed to install headers"; exit 1; }
+# Not out/usr: SukiSU enables its "preinit" runner when headers are found there,
+# and that runner does not build against 4.14 headers.
+rm -rf out/usr/include/linux
+make O=out ARCH=arm64 headers_install INSTALL_HDR_PATH="$(pwd)/out/uapi-headers" || { echo " Failed to install headers"; exit 1; }
 # keep the caller PATH: only the toolchain dir needs to win, and hardcoding
 # /usr/bin:/bin ahead of $PATH silently hid a caller-supplied tool dir
 # (found during a stubbed dry run of this script)
@@ -262,7 +274,7 @@ sed -i -E "s|^NOVA_FLAVOR=.*|NOVA_FLAVOR=${NOVA_FLAVOR}|" AnyKernel/anykernel.sh
 if [ "$NOVA_FLAVOR" = "Vanilla" ]; then
 ROOT_DESC="Vanilla (Non-KSU / Magisk OK)"
 else
-ROOT_DESC="NadekoSU + SUSFS"
+ROOT_DESC="SukiSU + SUSFS"
 fi
 sed -i -E "s|(Root[[:space:]]*:[[:space:]]*)[^\"]+(\"?;?)|\1${ROOT_DESC}\2|" AnyKernel/anykernel.sh
 cp "$kimage" "AnyKernel/${kdest}"

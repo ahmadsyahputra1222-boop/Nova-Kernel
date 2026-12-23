@@ -26,7 +26,7 @@ BLOCK=boot
 IS_SLOT_DEVICE=0
 RAMDISK_COMPRESSION=auto;
 PATCH_VBMETA_FLAG=auto;
-NOVA_FLAVOR=NadekoSU
+NOVA_FLAVOR=SukiSU
 
 # import functions/variables and setup patching - see for reference (DO NOT REMOVE)
 . tools/ak3-core.sh;
@@ -35,8 +35,8 @@ ui_print " ";
 ui_print "  Project    : Nova Kernel";
 ui_print "  Device     : miatoll (AOSP 4.14 OSS)";
 ui_print "  Kernel     : Linux 4.14.357 (5.15.207)";
-ui_print "  Root       : NadekoSU + SUSFS";
-ui_print "  Maintainer : dre698";
+ui_print "  Root       : SukiSU + SUSFS";
+ui_print "  Maintainer : hebattkamuu";
 ui_print "  ─────────────────────────────────";
 ui_print " ";
 
@@ -68,14 +68,14 @@ fi;
 split_boot || abort "split_boot failed";
 ui_print "  • Unpacking boot image ......... OK";
 
-if [ "$NOVA_FLAVOR" = "NadekoSU" ] && [ -f "$SPLITIMG/ramdisk.cpio" ]; then
+if [ "$NOVA_FLAVOR" = "SukiSU" ] && [ -f "$SPLITIMG/ramdisk.cpio" ]; then
 	_mb="";
 	[ -x "$BIN/magiskboot" ] && _mb="$BIN/magiskboot";
 	[ -z "$_mb" ] && command -v magiskboot >/dev/null 2>&1 && _mb="magiskboot";
 	if [ -n "$_mb" ]; then
 		"$_mb" cpio "$SPLITIMG/ramdisk.cpio" test >/dev/null 2>&1;
 		if [ $? -eq 1 ]; then
-			abort "Magisk detected in boot ramdisk! Flashing Nova Kernel NadekoSU over Magisk causes a dual-root bootloop. Restore stock boot.img first, or flash Nova Kernel Vanilla (Non-KSU).";
+			abort "Magisk detected in boot ramdisk! Flashing Nova Kernel SukiSU over Magisk causes a dual-root bootloop. Restore stock boot.img first, or flash Nova Kernel Vanilla (Non-KSU).";
 		fi;
 	fi;
 fi;

@@ -7,7 +7,7 @@ All notable releases of **Nova Kernel** (`miatoll` / SM7125) are documented in t
 ## [v2.0] - 2026-12-14 — Nova
 
 ### Summary & Multi-Cycle Validation (Pure Kernel)
-- **Unified Flagship Release (`5.15.207-Nova`):** Promotes the fully validated AOSP 11–17 Linux `4.14.357` runtime back onto **`dre698/Nova-Kernel`** (continuing directly from `v1.2.4`) with `0` regressions across two full battery drain cycles (`9h 24m` & `9h 40m` Screen-On Time, `91%` & `90%` Deep Sleep, `0` kernel/dmesg errors) and a fanless `30`-minute CPU Throttling Test (`100` threads) holding `91%` of max performance on a `100%` green graph (`Max 197.040 / Avg 188.764 / Min 173.789 GIPS`, batt max `39.2°C`).
+- **Unified Flagship Release (`5.15.207-Nova`):** Promotes the fully validated AOSP 11–17 Linux `4.14.357` runtime back onto **`hebattkamuu/Nova-Kernel`** (continuing directly from `v1.2.4`) with `0` regressions across two full battery drain cycles (`9h 24m` & `9h 40m` Screen-On Time, `91%` & `90%` Deep Sleep, `0` kernel/dmesg errors) and a fanless `30`-minute CPU Throttling Test (`100` threads) holding `91%` of max performance on a `100%` green graph (`Max 197.040 / Avg 188.764 / Min 173.789 GIPS`, batt max `39.2°C`).
 
 ### Architecture, Security & Stack Integrity
 - **ARMv8.2 LSE Atomics (`arch/arm64`, `miatoll_defconfig`):** Enabled `CONFIG_ARM64_LSE_ATOMICS=y` with ThinLTO-safe `DISABLE_LTO` on `atomic_ll_sc.o`.
@@ -146,4 +146,4 @@ All notable releases of **Nova Kernel** (`miatoll` / SM7125) are documented in t
 - **mm/android:** Temporarily disable legacy MGLRU pending race fixes, balance anon/file reclaim, and use `kvzalloc` for Android Binder (`a3360e19b662`).
 - **thermal:** Add 2-step GPU curve, skin trip hysteresis, and `step_wise` `THERMAL_TREND_STABLE` fix (`21e00593ae33`).
 - **drivers:** Balance AW8624 HAL `FF_GAIN` keyboard haptics, speed up stop polling, and quiet default UFS debug logs (`bb4e50a18e79`).
-- **ci:** Configure standalone `dre698/Nova-Kernel` `main` CI workflow (`14a4b34fdac9`).
+- **ci:** Configure standalone `hebattkamuu/Nova-Kernel` `main` CI workflow (`14a4b34fdac9`).

@@ -18,7 +18,7 @@ on:
         default: "all"
         options:
           - all
-          - NadekoSU
+          - SukiSU
           - Vanilla
 
 # one build per ref; a new push cancels the previous run
@@ -35,7 +35,7 @@ env:
   NEUTRON_DIR: /home/runner/neutron-clang
   CCACHE_MAXSIZE: 4G
   CCACHE_COMPRESSLEVEL: 1
-  KBUILD_BUILD_USER: dre698
+  KBUILD_BUILD_USER: hebattkamuu
   KBUILD_BUILD_HOST: builder
 
 jobs:
@@ -47,7 +47,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        flavor: ${{ fromJSON((github.event.inputs.flavor || 'all') == 'all' && '["NadekoSU","Vanilla"]' || format('["{0}"]', github.event.inputs.flavor)) }}
+        flavor: ${{ fromJSON((github.event.inputs.flavor || 'all') == 'all' && '["SukiSU","Vanilla"]' || format('["{0}"]', github.event.inputs.flavor)) }}
     env:
       NOVA_FLAVOR: ${{ matrix.flavor }}
 
@@ -197,18 +197,21 @@ jobs:
             ccache-${{ runner.os }}-${{ env.NEUTRON_TAG }}-${{ matrix.flavor }}-
             ccache-${{ runner.os }}-${{ env.NEUTRON_TAG }}-
 
-      - name: Set up NadekoSU
+      - name: Set up SukiSU
         run: |
           set -euo pipefail
           # drivers/kernelsu is a symlink to ../KernelSU/kernel, so the driver
           # source is not vendored. Full history (blobless) is required:
-          # NadekoSU derives KSU_VERSION from the commit count, so a shallow
+          # SukiSU derives KSU_VERSION from the commit count, so a shallow
           # clone gives a wrong version.
-          git clone --filter=blob:none --branch main https://github.com/dre698/NadekoSU KernelSU
-          echo "NadekoSU: $(git -C KernelSU log -1 --format='%h %s') ($(git -C KernelSU rev-list --count HEAD) commits)"
+          git clone --filter=blob:none --branch builtin https://github.com/SukiSU-Nova/SukiSU-Nova KernelSU
+          git -C KernelSU branch main origin/main
+          # same pin as build.sh: UAPI must match the manager APK
+          git -C KernelSU checkout -q 4bec532dd447e2852aa8932afa768255350c103a
+          echo "SukiSU: $(git -C KernelSU log -1 --format='%h %s') ($(git -C KernelSU rev-list --count HEAD) commits)"
           echo "KSU_COMMIT=$(git -C KernelSU log -1 --format=%h)" >> "$GITHUB_ENV"
           echo "KSU_VERSION_COUNT=$(git -C KernelSU rev-list --count HEAD)" >> "$GITHUB_ENV"
-          test -e drivers/kernelsu/Kbuild || {
+          test -e drivers/kernelsu/Makefile || {
             echo "::error::drivers/kernelsu is not a usable symlink to ../KernelSU/kernel"
             exit 1
           }
@@ -236,7 +239,7 @@ jobs:
           echo "-- build outputs"
           ls -l out/vmlinux out/arch/arm64/boot/Image out/arch/arm64/boot/Image.gz AnyKernel/ 2>&1 || true
 
-          if [ "$NOVA_FLAVOR" = "NadekoSU" ]; then
+          if [ "$NOVA_FLAVOR" = "SukiSU" ]; then
             for sym in CONFIG_KSU CONFIG_KSU_SUSFS CONFIG_NOMOUNT \
                        CONFIG_KSU_SUSFS_SUS_PATH CONFIG_KSU_SUSFS_SUS_MOUNT \
                        CONFIG_KSU_SUSFS_SUS_KSTAT CONFIG_KSU_SUSFS_SPOOF_UNAME \
@@ -496,14 +499,14 @@ jobs:
             fail=1
           fi
           if ! grep -q '^kernel\.string=' AnyKernel/anykernel.sh && \
-             grep -qF "Build by @dre698" AnyKernel/banner; then
+             grep -qF "Build by @hebattkamuu" AnyKernel/banner; then
             echo "  ok   AnyKernel3 banner & anykernel.sh match ${NOVA_TITLE} (${NOVA_FLAVOR}), no kernel.string"
           else
             echo "::error::AnyKernel3 banner/anykernel.sh mismatch for ${NOVA_TITLE} (${NOVA_FLAVOR})"
             fail=1
           fi
 
-          if [ "$NOVA_FLAVOR" = "NadekoSU" ]; then
+          if [ "$NOVA_FLAVOR" = "SukiSU" ]; then
             for hook in \
               "fs/exec.c:ksu_handle_execveat(&fd, &filename" \
               "fs/open.c:ksu_handle_faccessat(&dfd, &fname" \
@@ -562,7 +565,7 @@ jobs:
               echo "::error::image is missing '$EXPECTED_REL'"
               fail=1
             fi
-            if [ "$NOVA_FLAVOR" = "NadekoSU" ]; then
+            if [ "$NOVA_FLAVOR" = "SukiSU" ]; then
               for str in susfs_init susfs_open_redirect susfs_add_sus_path \
                          susfs_spoof_uname ksu_handle_execveat "NoMount: Loaded successfully"; do
                 if grep -qa -- "$str" "$img"; then
@@ -648,8 +651,8 @@ jobs:
           SHA=$(sha256sum "$ZIP" | cut -d' ' -f1)
           SIZE=$(du -h "$ZIP" | cut -f1)
           CLANG=$("$NEUTRON_DIR/bin/clang" --version | head -1 | esc)
-          if [ "$NOVA_FLAVOR" = "NadekoSU" ]; then
-            ROOT="NadekoSU ${KSU_COMMIT:-?} + SUSFS + NoMount"
+          if [ "$NOVA_FLAVOR" = "SukiSU" ]; then
+            ROOT="SukiSU ${KSU_COMMIT:-?} + SUSFS + NoMount"
           else
             ROOT="Vanilla (Non-KSU)"
           fi
@@ -665,7 +668,7 @@ jobs:
             "<b>Commit:</b> <code>${GITHUB_SHA::7}</code>" \
             "<b>Run:</b> <a href=\"${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}/actions/runs/${GITHUB_RUN_ID}\">#${GITHUB_RUN_NUMBER}</a>" \
             "" \
-            "Build by @dre698")
+            "Build by @hebattkamuu")
           THREAD_ARGS=()
           [ -n "${TG_THREAD_ID:-}" ] && THREAD_ARGS=(--form-string "message_thread_id=${TG_THREAD_ID}")
           curl -sS --fail-with-body -X POST "https://api.telegram.org/bot${TG_BOT_TOKEN}/sendDocument" \
@@ -818,25 +821,27 @@ jobs:
           NOVA_TITLE="Nova Kernel $(date -u +%Y-%m-%d) (#${{ github.run_number }})"
           EXPECTED_REL="5.15.207${LOCALVER}"
 
-          SRC_NADEKO=$(find "$RUNNER_TEMP/artifacts" -type f -name "Nova-NadekoSU-*.zip" | head -1 || true)
+          SRC_SUKISU=$(find "$RUNNER_TEMP/artifacts" -type f -name "Nova-SukiSU-*.zip" | head -1 || true)
           SRC_VANILLA=$(find "$RUNNER_TEMP/artifacts" -type f -name "Nova-Vanilla-*.zip" | head -1 || true)
 
-          OUT_NADEKO=""
+          OUT_SUKISU=""
           OUT_VANILLA=""
           APK_PATH=""
           ASSETS=()
 
-          if [ -n "$SRC_NADEKO" ] && [ -f "$SRC_NADEKO" ]; then
-            OUT_NADEKO="$RUNNER_TEMP/Nova-miatoll-NadekoSU.zip"
-            cp "$SRC_NADEKO" "$OUT_NADEKO"
-            ASSETS+=("$OUT_NADEKO")
-            # manager APK: latest release of dre698/NadekoSU
+          if [ -n "$SRC_SUKISU" ] && [ -f "$SRC_SUKISU" ]; then
+            OUT_SUKISU="$RUNNER_TEMP/Nova-miatoll-SukiSU.zip"
+            cp "$SRC_SUKISU" "$OUT_SUKISU"
+            ASSETS+=("$OUT_SUKISU")
+            # manager APK: pinned v3.0.0 (UAPI 6, matches the pinned driver)
             mkdir -p "$RUNNER_TEMP/manager"
-            if gh release download --repo dre698/NadekoSU --pattern '*.apk' --dir "$RUNNER_TEMP/manager"; then
-              APK_PATH=$(ls -1 "$RUNNER_TEMP"/manager/*.apk | head -1)
+            if gh release download v3.0.0 --repo SukiSU-Nova/SukiSU-Nova --pattern '*.apk' --dir "$RUNNER_TEMP/manager"; then
+              # releases may carry one APK per ABI: prefer arm64 for miatoll
+              APK_PATH=$(ls -1 "$RUNNER_TEMP"/manager/*arm64*.apk 2>/dev/null | head -1 || true)
+              [ -n "$APK_PATH" ] || APK_PATH=$(ls -1 "$RUNNER_TEMP"/manager/*.apk | head -1)
               ASSETS+=("$APK_PATH")
             else
-              echo "::warning::no manager APK found in dre698/NadekoSU releases; releasing zip only"
+              echo "::warning::no manager APK found in SukiSU-Nova v3.0.0 release; releasing zip only"
             fi
           fi
 
@@ -852,7 +857,7 @@ jobs:
           fi
 
           ls -lh "${ASSETS[@]}"
-          export NOVA_TAG NOVA_TITLE EXPECTED_REL OUT_NADEKO OUT_VANILLA APK_PATH
+          export NOVA_TAG NOVA_TITLE EXPECTED_REL OUT_SUKISU OUT_VANILLA APK_PATH
           python3 - << 'PY' > "$RUNNER_TEMP/RELEASE_NOTES.md"
           import hashlib, os, re, subprocess
 
@@ -866,8 +871,8 @@ jobs:
           nova_tag = os.environ["NOVA_TAG"]
           nova_title = os.environ["NOVA_TITLE"]
           uts = os.environ.get("EXPECTED_REL", f"5.15.207-Nova")
-          repo = os.environ.get("GITHUB_REPOSITORY", "dre698/Nova-Kernel")
-          out_nadeko = os.environ.get("OUT_NADEKO", "")
+          repo = os.environ.get("GITHUB_REPOSITORY", "hebattkamuu/Nova-Kernel")
+          out_sukisu = os.environ.get("OUT_SUKISU", "")
           out_vanilla = os.environ.get("OUT_VANILLA", "")
           apk_path = os.environ.get("APK_PATH", "")
           apk_name = os.path.basename(apk_path) if apk_path else ""
@@ -890,18 +895,18 @@ jobs:
           print(notes)
           print()
           print("### Choosing a Flavor")
-          print("* **`NadekoSU`** — Built-in **NadekoSU + SUSFS + NoMount** (do **NOT** flash over a Magisk-patched `boot.img`; AnyKernel3 aborts safely if Magisk is present).")
+          print("* **`SukiSU`** — Built-in **SukiSU + SUSFS + NoMount** (do **NOT** flash over a Magisk-patched `boot.img`; AnyKernel3 aborts safely if Magisk is present).")
           print("* **`Vanilla`** — Clean **Non-KSU** kernel (safe for **Magisk** users or unrooted ROMs).\n")
-          if out_nadeko and apk_path:
+          if out_sukisu and apk_path:
               apk_dl = f"https://github.com/{repo}/releases/download/{nova_tag}/{apk_name}"
-              print("### Root Manager (NadekoSU Flavor)")
-              print("For the `NadekoSU` flavor, install the matching manager APK below to manage root access and modules:")
-              print(f"* **Download NadekoSU Manager:** [{apk_name}]({apk_dl})\n")
+              print("### Root Manager (SukiSU Flavor)")
+              print("For the `SukiSU` flavor, install the matching manager APK below to manage root access and modules:")
+              print(f"* **Download SukiSU Manager:** [{apk_name}]({apk_dl})\n")
 
           print("### Build Info & Checksums")
           print("| Asset | Size | SHA-256 |")
           print("|---|---|---|")
-          for p in (out_nadeko, out_vanilla, apk_path):
+          for p in (out_sukisu, out_vanilla, apk_path):
               if p and os.path.isfile(p):
                   sz = os.path.getsize(p)
                   sha = sha256_file(p)

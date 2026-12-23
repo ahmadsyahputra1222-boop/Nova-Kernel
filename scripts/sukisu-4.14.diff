@@ -1,0 +1,46 @@
+diff --git a/kernel/kernel_compat.h b/kernel/kernel_compat.h
+index 8493a7ac..27b74d73 100644
+--- a/kernel/kernel_compat.h
++++ b/kernel/kernel_compat.h
+@@ -277,7 +277,7 @@ __weak void groups_sort(struct group_info *group_info)
+ #if LINUX_VERSION_CODE >= KERNEL_VERSION(5, 10, 0)
+ #define KSU_CAN_USE_CPU_SPOOF
+ #endif
+-#if LINUX_VERSION_CODE >= KERNEL_VERSION(4, 4, 0)
++#if LINUX_VERSION_CODE >= KERNEL_VERSION(5, 10, 0)
+ #define KSU_CAN_USE_KPM
+ #endif
+ 
+diff --git a/kernel/ksu_main.c b/kernel/ksu_main.c
+index 60bc7655..caf7e3de 100644
+--- a/kernel/ksu_main.c
++++ b/kernel/ksu_main.c
+@@ -124,6 +124,28 @@
+ #include "feature/sulog.c"
+ #if LINUX_VERSION_CODE >= KERNEL_VERSION(5, 10, 0)
+ #include "feature/selinux_hide.c"
++#else
++// selinux_hide needs 5.10+. A tree with SUSFS selinux hooks still references
++// these symbols, so provide inert ones: both flags stay false.
++bool ksu_selinux_hide_enabled __read_mostly = false;
++bool ksu_selinux_hide_running __read_mostly = false;
++struct page *fake_status = NULL;
++DEFINE_STATIC_KEY_FALSE(fake_status_initialize_key);
++void initialize_fake_status(void)
++{
++}
++ssize_t my_write_context(struct file *file, char *buf, size_t size)
++{
++    return -EINVAL;
++}
++ssize_t my_write_access(struct file *file, char *buf, size_t size)
++{
++    return -EINVAL;
++}
++int my_setprocattr(const char *name, void *value, size_t size)
++{
++    return -EINVAL;
++}
+ #endif
+ #include "feature/shell_su_adb_only.c"
+ #include "feature/mount_hide.c"

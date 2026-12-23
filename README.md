@@ -2,8 +2,8 @@
 
 Precision-tuned Linux `4.14.357` kernel (`5.15.207` UTS) for Xiaomi Snapdragon 720G (`miatoll`: `curtana`, `curtana_in_rf`, `joyeuse`, `excalibur`, `gram`), engineered for **sustained responsiveness, thermal stability, kernel security hardening, and daily battery efficiency**.
 
-[![Releases](https://img.shields.io/github/v/release/dre698/Nova-Kernel?label=Latest%20Release&style=flat-square)](https://github.com/dre698/Nova-Kernel/releases)
-[![Build Status](https://img.shields.io/github/actions/workflow/status/dre698/Nova-Kernel/build-kernel.yml?branch=main&label=CI%20Build&style=flat-square)](https://github.com/dre698/Nova-Kernel/actions/workflows/build-kernel.yml)
+[![Releases](https://img.shields.io/github/v/release/hebattkamuu/Nova-Kernel?label=Latest%20Release&style=flat-square)](https://github.com/hebattkamuu/Nova-Kernel/releases)
+[![Build Status](https://img.shields.io/github/actions/workflow/status/hebattkamuu/Nova-Kernel/build-kernel.yml?branch=main&label=CI%20Build&style=flat-square)](https://github.com/hebattkamuu/Nova-Kernel/actions/workflows/build-kernel.yml)
 
 ---
 
@@ -15,9 +15,9 @@ Precision-tuned Linux `4.14.357` kernel (`5.15.207` UTS) for Xiaomi Snapdragon 7
 | **Devices** | `curtana`, `curtana_in_rf`, `joyeuse`, `excalibur`, `gram` (`miatoll`) |
 | **Android Versions** | Android 11 – Android 17 (AOSP Linux 4.14 OSS Vendor; not for MIUI/HyperOS) |
 | **Kernel Base** | Linux `4.14.357` (`5.15.207-Nova` UTS) |
-| **Root & Flavors** | **`NadekoSU`** (`KernelSU` + `SUSFS` + `NoMount`) or **`Vanilla`** (Non-KSU / Magisk OK) |
+| **Root & Flavors** | **`SukiSU`** (`KernelSU` + `SUSFS` + `NoMount`) or **`Vanilla`** (Non-KSU / Magisk OK) |
 
-* **NadekoSU Manager APK:** [dre698/NadekoSU releases](https://github.com/dre698/NadekoSU/releases)
+* **SukiSU Manager APK:** [SukiSU-Nova v3.0.0 release](https://github.com/SukiSU-Nova/SukiSU-Nova/releases/tag/v3.0.0)
 
 ---
 
@@ -71,7 +71,7 @@ Any tweak that fails to show a measurable benefit in raw forensic data — or in
 
 1. Reboot to Recovery (OrangeFox / TWRP).
 2. *(Recommended)* Create manual backups of `boot` and `dtbo` — AnyKernel3 also attempts an automatic pre-flash backup of `boot` to `/sdcard/backup_boot_pre_nova.img` when `/data` is mounted (ROM `dtbo` is preserved untouched).
-3. Flash `Nova-NadekoSU-miatoll-<date>.zip` (or `Nova-Vanilla-miatoll-<date>.zip` for Magisk / unrooted ROMs; ROM `dtbo` is preserved untouched) and reboot.
+3. Flash `Nova-SukiSU-miatoll-<date>.zip` (or `Nova-Vanilla-miatoll-<date>.zip` for Magisk / unrooted ROMs; ROM `dtbo` is preserved untouched) and reboot.
 
 > **Module Compatibility Notice:**
 > **Do NOT stack third-party kernel or system tuning modules** (scheduler, CPU/GPU, memory, or sleep tweak scripts and all-in-one tweak packs) on top of Nova Kernel. Overriding validated scheduler, memory, or thermal parameters frequently causes lockscreen freezes, excessive heat, or battery drain.
@@ -89,7 +89,7 @@ Any tweak that fails to show a measurable benefit in raw forensic data — or in
 
 * **Upstream Kernel Lineage:** **Sixfaced** ([`NothingNormal`](https://github.com/NothingNormal) / `rkmandilwar-rgb`) & **BlackHole** (`kim_chi_96` / `arshad-jamil33`) — full git commit history preserved
 * **Kernel & Platform Base:** Linux Kernel contributors & Qualcomm CAF / LineageOS `msm-4.14` (`atoll` / `miatoll`)
-* **Root & Hiding:** [NadekoSU](https://github.com/dre698/NadekoSU) & SUSFS contributors
+* **Root & Hiding:** [SukiSU](https://github.com/SukiSU-Nova/SukiSU-Nova) & SUSFS contributors
 * **Toolchain, Packaging & Subsystems:** Neutron Toolchains, `osm0sis` (`AnyKernel3`), Masahito Suzuki (`firelzrd` — BORE Scheduler), and upstream MGLRU / BBRv3 / `BLK_WBT` authors
 * **AI Engineering Partner:** **Google Gemini** (Antigravity) — telemetry analysis, A/B validation, kernel/subsystem debugging, and documentation
 * **License:** GNU General Public License v2.0 (**GPLv2**) — see [COPYING](COPYING).
